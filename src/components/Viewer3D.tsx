@@ -319,6 +319,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
       g.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
       const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xff3366, depthTest: false }));
       line.renderOrder = 10;
+      line.raycast = () => {};
       s.mesh.add(line);
       t.seamLines.push(line);
     }
@@ -381,7 +382,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, t.camera);
-    const hit = ray.intersectObject(t.model.object, true)[0];
+    // Seuls les triangles comptent (les lignes de couture ne doivent pas capter le clic).
+    const hit = ray.intersectObject(t.model.object, true).find((h) => (h.object as THREE.Mesh).isMesh && h.uv);
     if (!hit?.uv) return null;
     // Les UV affichées passent par la transformation de texture (décalage, échelle, rotation).
     t.texture.updateMatrix();
