@@ -19,6 +19,7 @@ import { DockColumn, useDockLayout, type PanelDef } from "./components/Dock";
 import LayersPanel from "./components/LayersPanel";
 import MenuBar, { type Menu } from "./components/MenuBar";
 import Splash from "./components/Splash";
+import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser from "./components/TextureBrowser";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
@@ -608,7 +609,7 @@ export default function App() {
 
   const toggleLightDark = useCallback(() => {
     const dark = activeTheme(settings).base === "dark";
-    setSettings({ ...settings, themeMode: "fixed", theme: dark ? "light" : "dark" });
+    setSettings({ ...settings, themeMode: "fixed", theme: dark ? "studio-light" : "studio" });
   }, [settings, setSettings]);
 
   // ---------- raccourcis clavier ----------
@@ -854,8 +855,9 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="logo">◆</span> TTSU
+        <div className="brand" title={`TCG Texture Studio Ultimate v${__APP_VERSION__}`}>
+          <img className="logo" src={logoUrl} alt="" draggable={false} />
+          <span className="brand-name">TTSU</span>
         </div>
         <MenuBar menus={menus} />
         <div className="quick">
@@ -963,7 +965,12 @@ export default function App() {
             </>
           ) : (
             <div className="welcome">
-              <h1>Bienvenue dans TCG Texture Studio</h1>
+              <div className="welcome-hero">
+                <img className="welcome-logo" src={logoUrl} alt="" draggable={false} />
+              </div>
+              <h1>
+                Bienvenue dans <span className="brand-gradient">TCG Texture Studio</span>
+              </h1>
               <p>Choisis une texture dans le panneau « Textures du mod », ouvre un projet, ou glisse une image dans la fenêtre.</p>
               <div className="row gap-s">
                 <button className="primary" onClick={() => setDialog("new")}>Nouveau projet</button>

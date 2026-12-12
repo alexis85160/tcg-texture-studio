@@ -385,6 +385,10 @@ export function SettingsDialog({
         <input type="checkbox" checked={value.splash} onChange={(e) => set({ splash: e.target.checked })} /> Afficher l'écran de
         démarrage
       </label>
+      <label className="check">
+        <input type="checkbox" checked={value.animations !== false} onChange={(e) => set({ animations: e.target.checked })} /> Animations
+        de l'interface
+      </label>
       <div className="modal-actions">
         <button onClick={onResetLayout}>Réinitialiser la disposition des panneaux</button>
         <span className="grow" />

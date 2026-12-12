@@ -16,6 +16,8 @@ export interface ThemeColors {
   input: string;
   /** Couleur d'accent propre au thème (sinon celle des paramètres). */
   accent?: string;
+  /** Deuxième couleur de la marque (dégradés, outil actif, lueurs). */
+  "accent-2"?: string;
   "checker-a"?: string;
   "checker-b"?: string;
 }
@@ -40,7 +42,28 @@ export interface Theme {
 const DARK: ThemeColors = { bg: "#121318", panel: "#1a1c23", "panel-2": "#22252e", line: "#2e323d", text: "#e7e9ee", muted: "#8d93a3", workspace: "#0d0e12", input: "#0e0f13", "checker-a": "#2b2d33", "checker-b": "#3a3d45" };
 const LIGHT: ThemeColors = { bg: "#eef0f4", panel: "#ffffff", "panel-2": "#f1f3f7", line: "#d8dce4", text: "#1c1f26", muted: "#646b7a", workspace: "#dfe2e8", input: "#ffffff", "checker-a": "#ffffff", "checker-b": "#d9dce2" };
 
+/** Couleurs du logo : violet profond, magenta, or et orange. */
+export const BRAND = { purple: "#7b1fe0", violet: "#a43dff", magenta: "#d63cff", gold: "#ffc21a", orange: "#ff8a00" };
+
 export const BUILTIN_THEMES: Theme[] = [
+  {
+    id: "studio",
+    name: "Studio (violet et or)",
+    base: "dark",
+    colors: { bg: "#110a1e", panel: "#190f2c", "panel-2": "#23163d", line: "#342253", text: "#f4eeff", muted: "#a796c8", workspace: "#0b0614", input: "#130b22", accent: BRAND.gold, "accent-2": BRAND.violet, "checker-a": "#241a36", "checker-b": "#312447" },
+  },
+  {
+    id: "studio-light",
+    name: "Studio clair",
+    base: "light",
+    colors: { bg: "#f3effa", panel: "#ffffff", "panel-2": "#f1ebfb", line: "#ddd2ef", text: "#211533", muted: "#6c5c88", workspace: "#e4dcf1", input: "#ffffff", accent: "#ff9d00", "accent-2": BRAND.purple, "checker-a": "#ffffff", "checker-b": "#e0d8ec" },
+  },
+  {
+    id: "studio-hybrid",
+    name: "Studio hybride",
+    base: "dark",
+    colors: { bg: "#110a1e", panel: "#190f2c", "panel-2": "#23163d", line: "#342253", text: "#f4eeff", muted: "#a796c8", workspace: "#cfc8db", input: "#130b22", accent: BRAND.gold, "accent-2": BRAND.violet, "checker-a": "#ffffff", "checker-b": "#ddd6e8" },
+  },
   { id: "dark", name: "Sombre", base: "dark", colors: DARK },
   { id: "light", name: "Clair", base: "light", colors: LIGHT },
   {
@@ -60,7 +83,7 @@ export const BUILTIN_THEMES: Theme[] = [
     id: "booster",
     name: "Booster",
     base: "dark",
-    colors: { bg: "#160f1f", panel: "#1f152c", "panel-2": "#2a1d3b", line: "#3b2a52", text: "#f1e8ff", muted: "#a693c2", workspace: "#100a17", input: "#140d1d", accent: "#ff5d8f", "checker-a": "#2a1f36", "checker-b": "#3a2b4a" },
+    colors: { bg: "#160f1f", panel: "#1f152c", "panel-2": "#2a1d3b", line: "#3b2a52", text: "#f1e8ff", muted: "#a693c2", workspace: "#100a17", input: "#140d1d", accent: "#ff5d8f", "accent-2": BRAND.magenta, "checker-a": "#2a1f36", "checker-b": "#3a2b4a" },
   },
   {
     id: "cardshop",
@@ -83,7 +106,7 @@ export function setUserThemes(list: Theme[]) {
   THEMES = [...BUILTIN_THEMES, ...list.map((t) => ({ ...t, user: true }))];
 }
 
-export const COLOR_KEYS: (keyof ThemeColors)[] = ["bg", "panel", "panel-2", "line", "text", "muted", "workspace", "input", "accent", "checker-a", "checker-b"];
+export const COLOR_KEYS: (keyof ThemeColors)[] = ["bg", "panel", "panel-2", "line", "text", "muted", "workspace", "input", "accent", "accent-2", "checker-a", "checker-b"];
 
 export const COLOR_LABELS: Record<keyof ThemeColors, string> = {
   bg: "Fond de la fenêtre",
@@ -95,6 +118,7 @@ export const COLOR_LABELS: Record<keyof ThemeColors, string> = {
   workspace: "Zone de travail",
   input: "Champs de saisie",
   accent: "Accent (facultatif)",
+  "accent-2": "Accent secondaire (facultatif)",
   "checker-a": "Damier transparent A",
   "checker-b": "Damier transparent B",
 };
@@ -135,7 +159,7 @@ export function themeToJson(t: Theme) {
   return JSON.stringify({ id, name, base, author, colors, radius, font, fontSize }, null, 2);
 }
 
-export const ACCENTS = ["#f5b301", "#ff5d8f", "#4dabf7", "#3ddc97", "#b197fc", "#ff8a3d", "#ff4d4d"];
+export const ACCENTS = ["#ffc21a", "#ff8a00", "#d63cff", "#a43dff", "#f5b301", "#ff5d8f", "#4dabf7", "#3ddc97", "#b197fc", "#ff8a3d", "#ff4d4d"];
 
 export interface Settings {
   /** "fixed" : un seul thème. "system" : suit le mode clair/sombre de Windows. */
@@ -155,26 +179,42 @@ export interface Settings {
   backups: boolean;
   /** Afficher l'écran de démarrage. */
   splash: boolean;
+  /** Animations de l'interface. */
+  animations: boolean;
+  /** Version du format des préférences (migrations). */
+  v?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   themeMode: "fixed",
-  theme: "dark",
-  systemDarkTheme: "dark",
-  systemLightTheme: "light",
+  theme: "studio",
+  systemDarkTheme: "studio",
+  systemLightTheme: "studio-light",
   themeAccent: true,
-  accent: "#f5b301",
+  accent: "#ffc21a",
   uiScale: 100,
   autosaveMinutes: 2,
   backups: true,
   splash: true,
+  animations: true,
+  v: 2,
 };
 
 const KEY = "ttsu.settings";
 
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const s: Settings = { ...DEFAULT_SETTINGS, ...raw };
+    // v2 : nouvelle identité violet et or. Les anciens réglages par défaut passent au thème Studio.
+    if (!raw.v || raw.v < 2) {
+      if (s.theme === "dark") s.theme = "studio";
+      if (s.systemDarkTheme === "dark") s.systemDarkTheme = "studio";
+      if (s.systemLightTheme === "light") s.systemLightTheme = "studio-light";
+      if (s.accent === "#f5b301") s.accent = DEFAULT_SETTINGS.accent;
+      s.v = 2;
+    }
+    return s;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -213,13 +253,15 @@ export function applyTheme(s: Settings, preview?: Theme) {
   const root = document.documentElement;
   const colors = { ...(theme.base === "light" ? LIGHT : DARK), ...theme.colors };
   for (const k of COLOR_KEYS) {
-    if (k === "accent") continue;
+    if (k === "accent" || k === "accent-2") continue;
     const v = colors[k];
     if (v) root.style.setProperty(`--${k}`, v);
   }
   const accent = s.themeAccent && theme.colors.accent ? theme.colors.accent : s.accent;
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent-text", readableOn(accent));
+  root.style.setProperty("--accent-2", theme.colors["accent-2"] ?? BRAND.violet);
+  root.dataset.motion = s.animations === false ? "off" : "on";
   root.style.setProperty("--radius", `${theme.radius ?? 6}px`);
   root.style.setProperty("--font", theme.font ? `"${theme.font}", "Segoe UI", system-ui, sans-serif` : `"Segoe UI", system-ui, sans-serif`);
   root.style.setProperty("--font-size", `${theme.fontSize ?? 13}px`);

@@ -3,7 +3,13 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.4.1)
+## Ce que fait la version actuelle (0.5.0)
+
+**Identité visuelle (0.5)**
+
+- Nouveau logo (icône Windows, installateur, barre du haut, accueil, écran de démarrage animé).
+- Thèmes Studio violet et or (sombre, clair, hybride), animations des menus, panneaux, outils,
+  fenêtres et notifications, désactivables dans les paramètres.
 
 **Fondation (Phase 1)**
 
