@@ -13,26 +13,31 @@ interface Props {
   setZoom: (z: number) => void;
 }
 
-const CURSORS: Record<Tool, string> = {
-  brush: "none",
-  eraser: "none",
+const CURSORS: Partial<Record<Tool, string>> = {
   fill: "cell",
   picker: "crosshair",
   move: "move",
   text: "text",
-  rect: "crosshair",
+  wand: "crosshair",
+  pen: "crosshair",
 };
+
+/** Outils dont le curseur est un cercle de la taille de l'outil. */
+const ROUND_TOOLS: Tool[] = ["brush", "eraser", "airbrush", "blur", "sharpen", "dodge", "burn", "clone"];
+const SELECTION: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
 export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const antsRef = useRef<HTMLCanvasElement>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
+  const [, force] = useState(0);
   const drag = useRef<{ mode: "paint" | "pan"; sx: number; sy: number; px: number; py: number } | null>(null);
   const frame = useRef(0);
 
-  // Redessine l'image à chaque changement du document.
+  // Redessine l'image et le contour de sélection à chaque changement du document.
   useEffect(() => {
     const draw = () => {
       cancelAnimationFrame(frame.current);
@@ -44,6 +49,17 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
           c.height = doc.height;
         }
         doc.render(c.getContext("2d")!, preview);
+        const a = antsRef.current;
+        if (a) {
+          if (a.width !== doc.width || a.height !== doc.height) {
+            a.width = doc.width;
+            a.height = doc.height;
+          }
+          const ac = a.getContext("2d")!;
+          ac.clearRect(0, 0, a.width, a.height);
+          if (doc.selectionOutline) ac.drawImage(doc.selectionOutline, 0, 0);
+        }
+        force((n) => n + 1);
       });
     };
     draw();
@@ -54,13 +70,11 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     };
   }, [doc, preview]);
 
-  // Ajuste le zoom pour que l'image tienne dans la zone.
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
     const r = wrap.getBoundingClientRect();
-    const z = Math.min((r.width - 60) / doc.width, (r.height - 60) / doc.height, 4);
-    setZoom(Math.max(0.05, z));
+    setZoom(Math.max(0.05, Math.min((r.width - 60) / doc.width, (r.height - 60) / doc.height, 4)));
     setPan({ x: 0, y: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, fitSignal]);
@@ -86,10 +100,10 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     const r = canvasRef.current!.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * doc.width, y: ((e.clientY - r.top) / r.height) * doc.height };
   };
+  const mods = (e: React.PointerEvent | React.MouseEvent) => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
 
   const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture(e.pointerId);
-    // Rend le clavier aux raccourcis si un champ de texte avait le focus.
+    wrapRef.current?.setPointerCapture(e.pointerId);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (e.button === 1 || e.button === 2 || spaceDown) {
       drag.current = { mode: "pan", sx: e.clientX, sy: e.clientY, px: pan.x, py: pan.y };
@@ -97,29 +111,36 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     }
     if (e.button !== 0) return;
     const p = toImage(e);
-    if (tool === "picker" || e.altKey) {
+    if (tool === "clone" && e.altKey) {
+      doc.setCloneSource(p.x, p.y);
+      return;
+    }
+    if (tool === "picker" || (e.altKey && !SELECTION.includes(tool))) {
       const hex = doc.pickColor(p.x, p.y);
       if (hex) onPickColor(hex);
       return;
     }
     drag.current = { mode: "paint", sx: e.clientX, sy: e.clientY, px: 0, py: 0 };
-    doc.pointerDown(tool, p.x, p.y, settings);
+    doc.pointerDown(tool, p.x, p.y, settings, mods(e));
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
     const wr = wrapRef.current!.getBoundingClientRect();
     setCursor({ x: e.clientX - wr.left, y: e.clientY - wr.top });
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      const p = toImage(e);
+      doc.hover(tool, p.x, p.y);
+      return;
+    }
     if (d.mode === "pan") {
       setPan({ x: d.px + e.clientX - d.sx, y: d.py + e.clientY - d.sy });
       return;
     }
-    // Les événements regroupés donnent un trait plus lisse.
-    const events = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
-    for (const ev of events) {
+    const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    for (const ev of coalesced.length ? coalesced : [e.nativeEvent]) {
       const p = toImage(ev);
-      doc.pointerMove(tool, p.x, p.y, settings, e.shiftKey);
+      doc.pointerMove(tool, p.x, p.y, settings, mods(e));
     }
   };
 
@@ -129,11 +150,13 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     if (d?.mode === "paint") doc.pointerUp(tool);
   };
 
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (tool === "polygon" || tool === "polyLasso") doc.finishPoly(tool, settings, mods(e));
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     const wr = wrapRef.current!.getBoundingClientRect();
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    const next = Math.min(32, Math.max(0.05, zoom * factor));
-    // Zoom centré sur la souris.
+    const next = Math.min(32, Math.max(0.05, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
     const mx = e.clientX - wr.left - wr.width / 2 - pan.x;
     const my = e.clientY - wr.top - wr.height / 2 - pan.y;
     const k = next / zoom;
@@ -141,8 +164,12 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     setZoom(next);
   };
 
-  const showBrush = (tool === "brush" || tool === "eraser") && cursor && !spaceDown;
+  const showRound = ROUND_TOOLS.includes(tool) && cursor && !spaceDown;
   const brushPx = settings.size * zoom;
+  const ov = doc.overlay;
+  // Épaisseur constante à l'écran quelle que soit la taille de l'image.
+  const sw = 1 / zoom;
+  const src = doc.cloneSource;
 
   return (
     <div
@@ -150,8 +177,13 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       className="canvas-wrap"
       onWheel={onWheel}
       onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onPointerLeave={() => setCursor(null)}
-      style={{ cursor: spaceDown ? "grab" : CURSORS[tool] }}
+      onDoubleClick={onDoubleClick}
+      style={{ cursor: spaceDown ? "grab" : showRound ? "none" : (CURSORS[tool] ?? "crosshair") }}
     >
       <div
         className="canvas-stage"
@@ -161,23 +193,76 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
           transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`,
         }}
       >
-        <canvas
-          ref={canvasRef}
-          className={zoom >= 3 ? "pixelated" : ""}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        />
+        <canvas ref={canvasRef} className={zoom >= 3 ? "pixelated" : ""} />
+        <canvas ref={antsRef} className="ants pixelated" />
+        <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
+          {ov?.kind === "shape" && ov.shape === "rect" && (
+            <rect
+              className="ov"
+              x={Math.min(ov.x0, ov.x1)}
+              y={Math.min(ov.y0, ov.y1)}
+              width={Math.abs(ov.x1 - ov.x0)}
+              height={Math.abs(ov.y1 - ov.y0)}
+              strokeWidth={sw}
+            />
+          )}
+          {ov?.kind === "shape" && ov.shape === "ellipse" && (
+            <ellipse
+              className="ov"
+              cx={(ov.x0 + ov.x1) / 2}
+              cy={(ov.y0 + ov.y1) / 2}
+              rx={Math.abs(ov.x1 - ov.x0) / 2}
+              ry={Math.abs(ov.y1 - ov.y0) / 2}
+              strokeWidth={sw}
+            />
+          )}
+          {ov?.kind === "shape" && ov.shape === "line" && <line className="ov" x1={ov.x0} y1={ov.y0} x2={ov.x1} y2={ov.y1} strokeWidth={sw} />}
+          {ov?.kind === "lasso" && <polyline className="ov" points={ov.points.map((p) => `${p.x},${p.y}`).join(" ")} strokeWidth={sw} />}
+          {ov?.kind === "poly" && (
+            <>
+              <polyline
+                className="ov"
+                points={[...ov.points, ...(ov.cursor ? [ov.cursor] : [])].map((p) => `${p.x},${p.y}`).join(" ")}
+                strokeWidth={sw}
+              />
+              {ov.points.map((p, i) => (
+                <rect key={i} className="anchor" x={p.x - 3 * sw} y={p.y - 3 * sw} width={6 * sw} height={6 * sw} strokeWidth={sw} />
+              ))}
+            </>
+          )}
+          {doc.penPath.length > 0 && (
+            <>
+              <path className="pen-path" d={doc.penSvgPath()} strokeWidth={1.5 * sw} />
+              {tool === "pen" &&
+                doc.penPath.map((p, i) => (
+                  <g key={i}>
+                    {(p.hx !== 0 || p.hy !== 0) && (
+                      <>
+                        <line className="handle" x1={p.x - p.hx} y1={p.y - p.hy} x2={p.x + p.hx} y2={p.y + p.hy} strokeWidth={sw} />
+                        <circle className="handle-dot" cx={p.x + p.hx} cy={p.y + p.hy} r={3 * sw} strokeWidth={sw} />
+                        <circle className="handle-dot" cx={p.x - p.hx} cy={p.y - p.hy} r={3 * sw} strokeWidth={sw} />
+                      </>
+                    )}
+                    <rect className="anchor" x={p.x - 3.5 * sw} y={p.y - 3.5 * sw} width={7 * sw} height={7 * sw} strokeWidth={sw} />
+                  </g>
+                ))}
+            </>
+          )}
+          {tool === "clone" && src && (
+            <g className="clone-mark">
+              <circle cx={src.x} cy={src.y} r={8 * sw} strokeWidth={1.5 * sw} />
+              <line x1={src.x - 12 * sw} y1={src.y} x2={src.x + 12 * sw} y2={src.y} strokeWidth={sw} />
+              <line x1={src.x} y1={src.y - 12 * sw} x2={src.x} y2={src.y + 12 * sw} strokeWidth={sw} />
+            </g>
+          )}
+        </svg>
       </div>
-      {showBrush && (
-        <div
-          className="brush-cursor"
-          style={{ left: cursor.x - brushPx / 2, top: cursor.y - brushPx / 2, width: brushPx, height: brushPx }}
-        />
+      {showRound && (
+        <div className="brush-cursor" style={{ left: cursor.x - brushPx / 2, top: cursor.y - brushPx / 2, width: brushPx, height: brushPx }} />
       )}
       <div className="canvas-info">
-        {doc.width} × {doc.height} px · {Math.round(zoom * 100)} %
+        {doc.width} × {doc.height} px · {Math.round(zoom * 100)} %{doc.editingMask ? " · édition du masque" : ""}
+        {doc.selection ? " · sélection active" : ""}
       </div>
     </div>
   );

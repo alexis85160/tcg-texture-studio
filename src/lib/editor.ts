@@ -1,53 +1,92 @@
-// Moteur de l'éditeur 2D : calques, outils de dessin et historique.
+// Moteur de l'éditeur 2D.
 //
-// Chaque calque possède son propre canvas. L'historique garde, pour chaque
-// étape, la liste des calques et une "version" (ImageData) de leurs pixels.
-// Les calques qui n'ont pas changé partagent la même version, donc une étape
-// ne coûte que la mémoire des calques modifiés.
+// Le document est une liste "à plat" de nœuds (calques et groupes). Chaque
+// nœud connaît son parent ; l'ordre dans la liste donne l'empilement (du bas
+// vers le haut) entre frères. L'historique garde, pour chaque étape, une copie
+// légère des nœuds où les pixels sont des références à des ImageData : les
+// calques qui n'ont pas changé partagent la même version, donc une étape ne
+// coûte que la mémoire de ce qui a changé. Le nombre d'étapes n'est pas limité.
 
-export type BlendMode = GlobalCompositeOperation;
+import {
+  borrow,
+  cloneCanvas,
+  ctx2d,
+  customBlend,
+  floodMask,
+  giveBack,
+  hasEffects,
+  hexToRgb,
+  isCustomBlend,
+  isMaskEmpty,
+  luminance,
+  makeCanvas,
+  renderWithEffects,
+  rgbToHex,
+  selectionEdges,
+  sharpenRegion,
+  type BlendMode,
+  type LayerEffects,
+} from "./raster";
 
-export type Tool = "brush" | "eraser" | "fill" | "picker" | "move" | "text" | "rect";
+export type { BlendMode, LayerEffects } from "./raster";
+export { rgbToHex } from "./raster";
 
-export interface Layer {
-  id: string;
-  name: string;
-  visible: boolean;
-  opacity: number;
-  blend: BlendMode;
-  canvas: HTMLCanvasElement;
-  /** Version des pixels enregistrée dans l'historique. */
-  version: ImageData;
-}
+export type Tool =
+  | "brush"
+  | "pencil"
+  | "airbrush"
+  | "eraser"
+  | "fill"
+  | "gradient"
+  | "text"
+  | "line"
+  | "rect"
+  | "ellipse"
+  | "polygon"
+  | "pen"
+  | "stamp"
+  | "blur"
+  | "sharpen"
+  | "dodge"
+  | "burn"
+  | "clone"
+  | "selRect"
+  | "selEllipse"
+  | "lasso"
+  | "polyLasso"
+  | "wand"
+  | "move"
+  | "picker";
 
-interface LayerSnapshot {
-  id: string;
-  name: string;
-  visible: boolean;
-  opacity: number;
-  blend: BlendMode;
-  version: ImageData;
-}
-
-interface HistoryEntry {
-  label: string;
-  width: number;
-  height: number;
-  activeId: string;
-  layers: LayerSnapshot[];
-}
+export type SelectionMode = "replace" | "add" | "subtract" | "intersect";
 
 export interface ToolSettings {
   color: string;
+  color2: string;
   size: number;
   opacity: number;
   hardness: number;
+  flow: number;
+  strength: number;
   tolerance: number;
+  contiguous: boolean;
+  sampleAll: boolean;
   text: string;
   font: string;
   fontSize: number;
   bold: boolean;
   fillShape: boolean;
+  gradientType: "linear" | "radial";
+  gradientToTransparent: boolean;
+  feather: number;
+  selectionMode: SelectionMode;
+  stampScale: number;
+}
+
+export interface Modifiers {
+  shift?: boolean;
+  alt?: boolean;
+  ctrl?: boolean;
 }
 
 export interface Adjustments {
@@ -57,57 +96,117 @@ export interface Adjustments {
   hue: number;
 }
 
+export interface DocNode {
+  id: string;
+  type: "layer" | "group";
+  name: string;
+  parentId: string | null;
+  visible: boolean;
+  opacity: number;
+  blend: BlendMode;
+  /** Verrou total : aucune modification des pixels. */
+  locked: boolean;
+  /** Verrou de transparence : on ne peint que là où il y a déjà des pixels. */
+  lockAlpha: boolean;
+  /** Masque d'écrêtage : le calque n'apparaît que sur le calque du dessous. */
+  clip: boolean;
+  /** Groupe replié dans le panneau. */
+  collapsed: boolean;
+  effects: LayerEffects;
+  /** Pixels du calque (taille du document). 1×1 pour un groupe. */
+  canvas: HTMLCanvasElement;
+  version: ImageData | null;
+  /** Masque de fusion : l'alpha du masque règle la visibilité. */
+  mask: HTMLCanvasElement | null;
+  maskVersion: ImageData | null;
+  maskEnabled: boolean;
+}
+
+type NodeSnapshot = Omit<DocNode, "canvas" | "mask">;
+
+interface HistoryEntry {
+  label: string;
+  width: number;
+  height: number;
+  activeId: string;
+  nodes: NodeSnapshot[];
+  selection: ImageData | null;
+}
+
+export type Overlay =
+  | { kind: "shape"; shape: "rect" | "ellipse" | "line"; x0: number; y0: number; x1: number; y1: number }
+  | { kind: "poly"; points: { x: number; y: number }[]; cursor: { x: number; y: number } | null }
+  | { kind: "lasso"; points: { x: number; y: number }[] };
+
+export interface PenPoint {
+  x: number;
+  y: number;
+  /** Poignée de sortie, relative au point (la poignée d'entrée est son opposé). */
+  hx: number;
+  hy: number;
+}
+
+type Target = { node: DocNode; canvas: HTMLCanvasElement; isMask: boolean };
+
+interface Gesture {
+  tool: Tool;
+  start: { x: number; y: number };
+  last: { x: number; y: number };
+  buffer: HTMLCanvasElement | null;
+  erase: boolean;
+  opacity: number;
+  target: HTMLCanvasElement | null;
+  node: DocNode | null;
+  settings: ToolSettings;
+  mods: Modifiers;
+  distance: number;
+  source?: HTMLCanvasElement;
+  float?: { base: HTMLCanvasElement; piece: HTMLCanvasElement; selection: HTMLCanvasElement | null };
+  timer?: number;
+}
+
 let nextId = 1;
-const newId = () => `l${nextId++}`;
+const newId = () => `n${nextId++}${Math.random().toString(36).slice(2, 5)}`;
 
-function makeCanvas(w: number, h: number) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return c;
-}
-
-function ctx2d(c: HTMLCanvasElement) {
-  return c.getContext("2d", { willReadFrequently: true })!;
-}
-
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((x) => x + x).join("") : h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-export function rgbToHex(r: number, g: number, b: number) {
-  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
-}
+const PAINT_TOOLS: Tool[] = ["brush", "pencil", "airbrush", "eraser", "clone", "stamp"];
+const DIRECT_TOOLS: Tool[] = ["blur", "sharpen", "dodge", "burn"];
+export const SELECTION_TOOLS: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
 export class EditorDocument {
   width: number;
   height: number;
-  layers: Layer[] = [];
+  nodes: DocNode[] = [];
   activeId = "";
-  /** Chemin du fichier sur le disque, s'il vient du mod ou y a été enregistré. */
+  /** Peindre sur le masque du calque actif plutôt que sur ses pixels. */
+  editingMask = false;
   filePath: string | null = null;
+  projectPath: string | null = null;
   name: string;
   dirty = false;
-  /** Chemin du projet `.ttsu`, s'il a été enregistré comme projet. */
-  projectPath: string | null = null;
-  /** Identifiant de session, utilisé pour nommer la sauvegarde automatique. */
   readonly sessionId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-  /** Augmente à chaque modification : sert à savoir s'il faut une sauvegarde automatique. */
   changeCount = 0;
+
+  /** Masque de sélection (alpha), ou null si rien n'est sélectionné. */
+  selection: HTMLCanvasElement | null = null;
+  selectionOutline: HTMLCanvasElement | null = null;
+  private selVersion: ImageData | null = null;
+
+  overlay: Overlay | null = null;
+  penPath: PenPoint[] = [];
+  penClosed = false;
+  cloneSource: { x: number; y: number } | null = null;
+  stampImage: (CanvasImageSource & { width: number; height: number }) | null = null;
+  /** Dernier message d'erreur à afficher (outil impossible sur ce calque, etc.). */
+  message: string | null = null;
 
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private listeners = new Set<() => void>();
-
-  // État d'un trait en cours.
-  private stroke: HTMLCanvasElement | null = null;
-  private strokeTool: Tool | null = null;
-  private lastPoint: { x: number; y: number } | null = null;
-  private startPoint: { x: number; y: number } | null = null;
-  private moveOrigin: ImageData | null = null;
   private scratch: HTMLCanvasElement;
+  private clipboard: HTMLCanvasElement | null = null;
+  private gesture: Gesture | null = null;
+  private cloneOffset: { x: number; y: number } | null = null;
+  private penDragIndex: number | null = null;
 
   constructor(width: number, height: number, name: string) {
     this.width = width;
@@ -125,22 +224,56 @@ export class EditorDocument {
     };
   }
 
-  private emit() {
+  emit() {
     this.listeners.forEach((fn) => fn());
+  }
+
+  private fail(message: string) {
+    this.message = message;
+    this.emit();
+  }
+
+  takeMessage() {
+    const m = this.message;
+    this.message = null;
+    return m;
   }
 
   // ---------- création ----------
 
+  private makeNode(type: DocNode["type"], name: string, parentId: string | null = null): DocNode {
+    const canvas = type === "layer" ? makeCanvas(this.width, this.height) : makeCanvas(1, 1);
+    return {
+      id: newId(),
+      type,
+      name,
+      parentId,
+      visible: true,
+      opacity: 1,
+      blend: "source-over",
+      locked: false,
+      lockAlpha: false,
+      clip: false,
+      collapsed: false,
+      effects: {},
+      canvas,
+      version: type === "layer" ? ctx2d(canvas).getImageData(0, 0, this.width, this.height) : null,
+      mask: null,
+      maskVersion: null,
+      maskEnabled: true,
+    };
+  }
+
   static blank(width: number, height: number, name: string, background: string | null) {
     const doc = new EditorDocument(width, height, name);
-    const layer = doc.createLayer(background ? "Fond" : "Calque 1");
+    const layer = doc.makeNode("layer", background ? "Fond" : "Calque 1");
     if (background) {
       const c = ctx2d(layer.canvas);
       c.fillStyle = background;
       c.fillRect(0, 0, width, height);
       layer.version = c.getImageData(0, 0, width, height);
     }
-    doc.layers.push(layer);
+    doc.nodes.push(layer);
     doc.activeId = layer.id;
     doc.pushHistory("Nouveau document");
     return doc;
@@ -148,31 +281,61 @@ export class EditorDocument {
 
   static fromImage(img: CanvasImageSource & { width: number; height: number }, name: string) {
     const doc = new EditorDocument(img.width, img.height, name);
-    const layer = doc.createLayer("Original");
+    const layer = doc.makeNode("layer", "Original");
     const c = ctx2d(layer.canvas);
     c.drawImage(img, 0, 0);
     layer.version = c.getImageData(0, 0, img.width, img.height);
-    doc.layers.push(layer);
+    doc.nodes.push(layer);
     doc.activeId = layer.id;
     doc.pushHistory("Ouverture");
     return doc;
   }
 
-  private createLayer(name: string): Layer {
-    const canvas = makeCanvas(this.width, this.height);
-    return {
-      id: newId(),
-      name,
-      visible: true,
-      opacity: 1,
-      blend: "source-over",
-      canvas,
-      version: ctx2d(canvas).getImageData(0, 0, this.width, this.height),
-    };
+  // ---------- accès aux nœuds ----------
+
+  get active(): DocNode | undefined {
+    return this.nodes.find((n) => n.id === this.activeId);
   }
 
-  get active(): Layer | undefined {
-    return this.layers.find((l) => l.id === this.activeId);
+  node(id: string | null) {
+    return id ? this.nodes.find((n) => n.id === id) : undefined;
+  }
+
+  /** Enfants d'un parent (null = racine), du bas vers le haut. */
+  children(parentId: string | null) {
+    return this.nodes.filter((n) => n.parentId === parentId);
+  }
+
+  private descendants(id: string): DocNode[] {
+    const out: DocNode[] = [];
+    for (const c of this.children(id)) {
+      out.push(c);
+      if (c.type === "group") out.push(...this.descendants(c.id));
+    }
+    return out;
+  }
+
+  depth(n: DocNode) {
+    let d = 0;
+    let p = this.node(n.parentId);
+    while (p) {
+      d++;
+      p = this.node(p.parentId);
+    }
+    return d;
+  }
+
+  /** Nœuds dans l'ordre du panneau Calques (du haut vers le bas, groupes dépliés). */
+  displayList(): DocNode[] {
+    const out: DocNode[] = [];
+    const walk = (parentId: string | null) => {
+      for (const k of this.children(parentId).reverse()) {
+        out.push(k);
+        if (k.type === "group" && !k.collapsed) walk(k.id);
+      }
+    };
+    walk(null);
+    return out;
   }
 
   // ---------- historique ----------
@@ -183,27 +346,19 @@ export class EditorDocument {
       width: this.width,
       height: this.height,
       activeId: this.activeId,
-      layers: this.layers.map(({ id, name, visible, opacity, blend, version }) => ({
-        id,
-        name,
-        visible,
-        opacity,
-        blend,
-        version,
-      })),
+      selection: this.selVersion,
+      nodes: this.nodes.map((n) => {
+        const { canvas: _c, mask: _m, ...rest } = n;
+        void _c;
+        void _m;
+        return { ...rest, effects: JSON.parse(JSON.stringify(n.effects)) };
+      }),
     };
   }
 
-  /** Enregistre l'état courant comme nouvelle étape. */
   private pushHistory(label: string) {
     this.undoStack.push(this.snapshot(label));
     this.redoStack = [];
-  }
-
-  /** À appeler après avoir modifié les pixels d'un calque. */
-  private commitPixels(layer: Layer, label: string) {
-    layer.version = ctx2d(layer.canvas).getImageData(0, 0, this.width, this.height);
-    this.commit(label);
   }
 
   private commit(label: string) {
@@ -213,25 +368,49 @@ export class EditorDocument {
     this.emit();
   }
 
+  /** À appeler après avoir modifié les pixels d'un nœud (calque ou masque). */
+  private commitPixels(n: DocNode, label: string) {
+    if (n.type === "layer") n.version = ctx2d(n.canvas).getImageData(0, 0, this.width, this.height);
+    if (n.mask) n.maskVersion = ctx2d(n.mask).getImageData(0, 0, this.width, this.height);
+    this.commit(label);
+  }
+
   private restore(entry: HistoryEntry) {
     const sizeChanged = entry.width !== this.width || entry.height !== this.height;
     this.width = entry.width;
     this.height = entry.height;
     if (sizeChanged) this.scratch = makeCanvas(this.width, this.height);
-    const existing = new Map(this.layers.map((l) => [l.id, l]));
-    this.layers = entry.layers.map((s) => {
-      let layer = existing.get(s.id);
-      if (!layer || layer.canvas.width !== this.width || layer.canvas.height !== this.height) {
-        layer = { ...s, canvas: makeCanvas(this.width, this.height) };
+    const existing = new Map(this.nodes.map((n) => [n.id, n]));
+    this.nodes = entry.nodes.map((s) => {
+      let n = existing.get(s.id);
+      const fresh = !n || sizeChanged;
+      if (!n || sizeChanged) {
+        n = {
+          ...s,
+          canvas: s.type === "layer" ? makeCanvas(this.width, this.height) : makeCanvas(1, 1),
+          mask: null,
+          version: null,
+          maskVersion: null,
+        } as DocNode;
       }
-      Object.assign(layer, { name: s.name, visible: s.visible, opacity: s.opacity, blend: s.blend });
-      if (layer.version !== s.version || sizeChanged || !existing.has(s.id)) {
-        layer.version = s.version;
-        ctx2d(layer.canvas).putImageData(s.version, 0, 0);
+      const prevVersion = n.version;
+      const prevMask = n.maskVersion;
+      const hadMask = !!n.mask;
+      Object.assign(n, { ...s, effects: JSON.parse(JSON.stringify(s.effects)) });
+      if (s.type === "layer" && s.version && (fresh || prevVersion !== s.version)) {
+        ctx2d(n.canvas).putImageData(s.version, 0, 0);
       }
-      return layer;
+      if (s.maskVersion) {
+        if (!hadMask || fresh) n.mask = makeCanvas(this.width, this.height);
+        if (fresh || !hadMask || prevMask !== s.maskVersion) ctx2d(n.mask!).putImageData(s.maskVersion, 0, 0);
+      } else {
+        n.mask = null;
+      }
+      return n;
     });
     this.activeId = entry.activeId;
+    if (!this.active?.mask) this.editingMask = false;
+    this.setSelectionVersion(entry.selection);
     this.dirty = true;
     this.changeCount++;
     this.emit();
@@ -243,168 +422,381 @@ export class EditorDocument {
   get canRedo() {
     return this.redoStack.length > 0;
   }
-  /** Étapes passées (la dernière est l'état courant). */
   get historyLabels() {
     return this.undoStack.map((e) => e.label);
   }
-  /** Étapes annulées qu'on peut rétablir, de la plus proche à la plus lointaine. */
   get redoLabels() {
     return [...this.redoStack].reverse().map((e) => e.label);
   }
 
-  /**
-   * Revient à l'étape `index` de l'historique complet (étapes passées puis
-   * étapes annulées). Pas de limite de nombre d'étapes.
-   */
-  jumpTo(index: number) {
-    const current = this.undoStack.length - 1;
-    if (index === current || index < 0) return;
-    if (index < current) {
-      for (let i = current; i > index; i--) this.redoStack.push(this.undoStack.pop()!);
-      this.restore(this.undoStack[this.undoStack.length - 1]);
-    } else {
-      for (let i = current; i < index && this.redoStack.length; i++) this.undoStack.push(this.redoStack.pop()!);
-      this.restore(this.undoStack[this.undoStack.length - 1]);
-    }
-  }
-
-  /** Mémoire approximative utilisée par l'historique, en octets. */
-  get historyBytes() {
-    const seen = new Set<ImageData>();
-    for (const e of [...this.undoStack, ...this.redoStack]) e.layers.forEach((l) => seen.add(l.version));
-    let total = 0;
-    seen.forEach((v) => (total += v.data.byteLength));
-    return total;
-  }
-
   undo() {
-    if (!this.canUndo) return;
+    if (!this.canUndo || this.gesture) return;
     this.redoStack.push(this.undoStack.pop()!);
     this.restore(this.undoStack[this.undoStack.length - 1]);
   }
 
   redo() {
     const entry = this.redoStack.pop();
-    if (!entry) return;
+    if (!entry || this.gesture) return;
     this.undoStack.push(entry);
     this.restore(entry);
   }
 
-  // ---------- calques ----------
+  jumpTo(index: number) {
+    const current = this.undoStack.length - 1;
+    if (index === current || index < 0 || this.gesture) return;
+    if (index < current) {
+      for (let i = current; i > index; i--) this.redoStack.push(this.undoStack.pop()!);
+    } else {
+      for (let i = current; i < index && this.redoStack.length; i++) this.undoStack.push(this.redoStack.pop()!);
+    }
+    this.restore(this.undoStack[this.undoStack.length - 1]);
+  }
+
+  get historyBytes() {
+    const seen = new Set<ImageData>();
+    for (const e of [...this.undoStack, ...this.redoStack]) {
+      e.nodes.forEach((n) => {
+        if (n.version) seen.add(n.version);
+        if (n.maskVersion) seen.add(n.maskVersion);
+      });
+      if (e.selection) seen.add(e.selection);
+    }
+    let total = 0;
+    seen.forEach((v) => (total += v.data.byteLength));
+    return total;
+  }
+
+  // ---------- calques et groupes ----------
 
   setActive(id: string) {
     this.activeId = id;
+    if (!this.active?.mask) this.editingMask = false;
     this.emit();
+  }
+
+  /** Insère un nœud juste au-dessus du nœud actif, dans le même parent. */
+  private insertAboveActive(n: DocNode) {
+    const active = this.active;
+    n.parentId = active ? active.parentId : null;
+    const index = active ? this.nodes.indexOf(active) : this.nodes.length - 1;
+    this.nodes.splice(index + 1, 0, n);
+    this.activeId = n.id;
+    this.editingMask = false;
   }
 
   addLayer(name?: string) {
-    const layer = this.createLayer(name ?? `Calque ${this.layers.length + 1}`);
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    this.layers.splice(index + 1, 0, layer);
-    this.activeId = layer.id;
+    const n = this.makeNode("layer", name ?? `Calque ${this.nodes.filter((x) => x.type === "layer").length + 1}`);
+    this.insertAboveActive(n);
     this.commit("Nouveau calque");
-    return layer;
+    return n;
   }
 
-  duplicateLayer() {
+  /** Crée un groupe et y place le nœud actif. */
+  addGroup() {
+    const active = this.active;
+    const g = this.makeNode("group", `Groupe ${this.nodes.filter((x) => x.type === "group").length + 1}`);
+    this.insertAboveActive(g);
+    if (active) active.parentId = g.id;
+    this.commit("Nouveau groupe");
+  }
+
+  duplicateNode() {
     const src = this.active;
     if (!src) return;
-    const layer = this.createLayer(`${src.name} copie`);
-    ctx2d(layer.canvas).drawImage(src.canvas, 0, 0);
-    layer.version = ctx2d(layer.canvas).getImageData(0, 0, this.width, this.height);
-    Object.assign(layer, { opacity: src.opacity, blend: src.blend });
-    this.layers.splice(this.layers.indexOf(src) + 1, 0, layer);
-    this.activeId = layer.id;
-    this.commit("Dupliquer le calque");
+    const copy = (n: DocNode, parentId: string | null): DocNode[] => {
+      const c = this.makeNode(n.type, n === src ? `${n.name} copie` : n.name, parentId);
+      Object.assign(c, {
+        visible: n.visible,
+        opacity: n.opacity,
+        blend: n.blend,
+        clip: n.clip,
+        lockAlpha: n.lockAlpha,
+        collapsed: n.collapsed,
+        maskEnabled: n.maskEnabled,
+        effects: JSON.parse(JSON.stringify(n.effects)),
+      });
+      if (n.type === "layer") {
+        ctx2d(c.canvas).drawImage(n.canvas, 0, 0);
+        c.version = n.version;
+      }
+      if (n.mask) {
+        c.mask = cloneCanvas(n.mask);
+        c.maskVersion = n.maskVersion;
+      }
+      const out = [c];
+      for (const kid of this.children(n.id)) out.push(...copy(kid, c.id));
+      return out;
+    };
+    const copies = copy(src, src.parentId);
+    const lastIndex = Math.max(this.nodes.indexOf(src), ...this.descendants(src.id).map((d) => this.nodes.indexOf(d)));
+    this.nodes.splice(lastIndex + 1, 0, ...copies);
+    this.activeId = copies[0].id;
+    this.commit("Dupliquer");
   }
 
-  deleteLayer() {
-    if (this.layers.length <= 1) return;
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    this.layers.splice(index, 1);
-    this.activeId = this.layers[Math.max(0, index - 1)].id;
-    this.commit("Supprimer le calque");
+  deleteNode() {
+    const n = this.active;
+    if (!n) return;
+    const remove = new Set([n.id, ...this.descendants(n.id).map((d) => d.id)]);
+    if (this.nodes.filter((x) => !remove.has(x.id) && x.type === "layer").length === 0) {
+      this.fail("Le document doit garder au moins un calque.");
+      return;
+    }
+    const siblings = this.children(n.parentId);
+    const i = siblings.indexOf(n);
+    const next = siblings[i - 1] ?? siblings[i + 1] ?? this.node(n.parentId);
+    this.nodes = this.nodes.filter((x) => !remove.has(x.id));
+    this.activeId = (next && !remove.has(next.id) ? next : this.nodes[this.nodes.length - 1]).id;
+    this.editingMask = false;
+    this.commit(n.type === "group" ? "Supprimer le groupe" : "Supprimer le calque");
   }
 
-  moveLayer(direction: 1 | -1) {
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    const target = index + direction;
-    if (target < 0 || target >= this.layers.length) return;
-    const [layer] = this.layers.splice(index, 1);
-    this.layers.splice(target, 0, layer);
-    this.commit("Déplacer le calque");
+  /** Monte (+1) ou descend (-1) le nœud parmi ses frères. */
+  moveNode(direction: 1 | -1) {
+    const n = this.active;
+    if (!n) return;
+    const siblings = this.children(n.parentId);
+    const other = siblings[siblings.indexOf(n) + direction];
+    if (!other) return;
+    const a = this.nodes.indexOf(n);
+    const b = this.nodes.indexOf(other);
+    this.nodes[a] = other;
+    this.nodes[b] = n;
+    this.commit(direction > 0 ? "Monter" : "Descendre");
   }
 
+  private placeOnTopOf(n: DocNode, group: DocNode) {
+    this.nodes.splice(this.nodes.indexOf(n), 1);
+    const last = Math.max(this.nodes.indexOf(group), ...this.descendants(group.id).map((d) => this.nodes.indexOf(d)));
+    this.nodes.splice(last + 1, 0, n);
+  }
+
+  /** Place le nœud dans le groupe voisin (en dessous, sinon au-dessus). */
+  moveIntoGroup() {
+    const n = this.active;
+    if (!n) return;
+    const siblings = this.children(n.parentId);
+    const i = siblings.indexOf(n);
+    const target = [siblings[i - 1], siblings[i + 1]].find((s) => s?.type === "group");
+    if (!target) {
+      this.fail("Aucun groupe juste au-dessus ou au-dessous de ce calque.");
+      return;
+    }
+    n.parentId = target.id;
+    this.placeOnTopOf(n, target);
+    target.collapsed = false;
+    this.commit("Mettre dans le groupe");
+  }
+
+  moveOutOfGroup() {
+    const n = this.active;
+    const parent = this.node(n?.parentId ?? null);
+    if (!n || !parent) return;
+    n.parentId = parent.parentId;
+    this.placeOnTopOf(n, parent);
+    this.commit("Sortir du groupe");
+  }
+
+  /** Défait un groupe : ses enfants prennent sa place. */
+  ungroup() {
+    const g = this.active;
+    if (!g || g.type !== "group") return;
+    const kids = this.children(g.id);
+    kids.forEach((k) => (k.parentId = g.parentId));
+    // Les enfants prennent la place du groupe dans la liste.
+    const anchor = this.nodes.slice(0, this.nodes.indexOf(g)).filter((x) => !kids.includes(x)).length;
+    this.nodes = this.nodes.filter((x) => x !== g && !kids.includes(x));
+    this.nodes.splice(anchor, 0, ...kids);
+    this.activeId = kids[kids.length - 1]?.id ?? this.nodes[0].id;
+    this.commit("Dissocier le groupe");
+  }
+
+  /** Fusionne un calque avec celui du dessous, ou aplatit un groupe en un calque. */
   mergeDown() {
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    if (index <= 0) return;
-    const top = this.layers[index];
-    const below = this.layers[index - 1];
-    const c = ctx2d(below.canvas);
-    c.save();
-    c.globalAlpha = top.opacity;
-    c.globalCompositeOperation = top.blend;
-    if (top.visible) c.drawImage(top.canvas, 0, 0);
-    c.restore();
-    this.layers.splice(index, 1);
+    const n = this.active;
+    if (!n) return;
+    if (n.type === "group") {
+      const flat = this.makeNode("layer", n.name, n.parentId);
+      const content = this.nodeContent(n, null);
+      const c = ctx2d(flat.canvas);
+      c.drawImage(content, 0, 0);
+      giveBack(content);
+      Object.assign(flat, { opacity: n.opacity, blend: n.blend, visible: n.visible, clip: n.clip });
+      const remove = new Set([n.id, ...this.descendants(n.id).map((d) => d.id)]);
+      this.nodes.splice(this.nodes.indexOf(n), 0, flat);
+      this.nodes = this.nodes.filter((x) => !remove.has(x.id));
+      this.activeId = flat.id;
+      this.editingMask = false;
+      this.commitPixels(flat, "Aplatir le groupe");
+      return;
+    }
+    const siblings = this.children(n.parentId);
+    const below = siblings[siblings.indexOf(n) - 1];
+    if (!below || below.type !== "layer") {
+      this.fail("Il faut un calque (pas un groupe) juste en dessous pour fusionner.");
+      return;
+    }
+    if (below.locked) {
+      this.fail("Le calque du dessous est verrouillé.");
+      return;
+    }
+    const merged = makeCanvas(this.width, this.height);
+    const mc = ctx2d(merged);
+    const belowContent = this.nodeContent(below, null);
+    mc.drawImage(belowContent, 0, 0);
+    giveBack(belowContent);
+    if (n.visible) {
+      const topContent = this.nodeContent(n, null);
+      if (n.clip) {
+        mc.globalCompositeOperation = "source-atop";
+        mc.globalAlpha = n.opacity;
+        mc.drawImage(topContent, 0, 0);
+        mc.globalCompositeOperation = "source-over";
+        mc.globalAlpha = 1;
+      } else {
+        this.compositeInto(merged, topContent, n.opacity, n.blend);
+      }
+      giveBack(topContent);
+    }
+    const bc = ctx2d(below.canvas);
+    bc.clearRect(0, 0, this.width, this.height);
+    bc.drawImage(merged, 0, 0);
+    below.mask = null;
+    below.maskVersion = null;
+    below.effects = {};
+    this.nodes.splice(this.nodes.indexOf(n), 1);
     this.activeId = below.id;
+    this.editingMask = false;
     this.commitPixels(below, "Fusionner vers le bas");
   }
 
-  updateLayer(id: string, patch: Partial<Pick<Layer, "name" | "visible" | "opacity" | "blend">>, label = "Propriétés du calque") {
-    const layer = this.layers.find((l) => l.id === id);
-    if (!layer) return;
-    Object.assign(layer, patch);
+  updateNode(id: string, patch: Partial<DocNode>, label = "Propriétés du calque") {
+    const n = this.node(id);
+    if (!n) return;
+    Object.assign(n, patch);
     this.commit(label);
   }
 
-  /** Change l'opacité en direct, sans créer d'étape (utile pendant un glisser de curseur). */
-  previewLayer(id: string, patch: Partial<Pick<Layer, "opacity">>) {
-    const layer = this.layers.find((l) => l.id === id);
-    if (!layer) return;
-    Object.assign(layer, patch);
+  /** Changement en direct sans étape d'historique (glisser d'un curseur). */
+  previewNode(id: string, patch: Partial<DocNode>) {
+    const n = this.node(id);
+    if (!n) return;
+    Object.assign(n, patch);
     this.emit();
   }
 
-  clearLayer() {
-    const layer = this.active;
-    if (!layer) return;
-    ctx2d(layer.canvas).clearRect(0, 0, this.width, this.height);
-    this.commitPixels(layer, "Effacer le calque");
+  setEffects(id: string, effects: LayerEffects, commit: boolean) {
+    const n = this.node(id);
+    if (!n) return;
+    n.effects = effects;
+    if (commit) this.commit("Effets du calque");
+    else this.emit();
   }
 
-  /** Ajoute une image comme nouveau calque, centrée et réduite si elle dépasse. */
+  toggleClip() {
+    const n = this.active;
+    if (!n) return;
+    if (this.children(n.parentId).indexOf(n) === 0 && !n.clip) {
+      this.fail("Le masque d'écrêtage a besoin d'un calque juste en dessous.");
+      return;
+    }
+    n.clip = !n.clip;
+    this.commit(n.clip ? "Créer un masque d'écrêtage" : "Libérer le masque d'écrêtage");
+  }
+
+  /** Ajoute un masque (tout visible, ou d'après la sélection). */
+  addMask(fromSelection: boolean) {
+    const n = this.active;
+    if (!n || n.mask) return;
+    n.mask = makeCanvas(this.width, this.height);
+    const c = ctx2d(n.mask);
+    if (fromSelection && this.selection) c.drawImage(this.selection, 0, 0);
+    else {
+      c.fillStyle = "#fff";
+      c.fillRect(0, 0, this.width, this.height);
+    }
+    n.maskEnabled = true;
+    this.editingMask = true;
+    this.commitPixels(n, "Ajouter un masque");
+  }
+
+  deleteMask(apply: boolean) {
+    const n = this.active;
+    if (!n?.mask) return;
+    if (apply && n.type === "layer") {
+      const c = ctx2d(n.canvas);
+      c.globalCompositeOperation = "destination-in";
+      c.drawImage(n.mask, 0, 0);
+      c.globalCompositeOperation = "source-over";
+    }
+    n.mask = null;
+    n.maskVersion = null;
+    this.editingMask = false;
+    this.commitPixels(n, apply ? "Appliquer le masque" : "Supprimer le masque");
+  }
+
+  setEditingMask(on: boolean) {
+    this.editingMask = on && !!this.active?.mask;
+    this.emit();
+  }
+
+  /** Efface la sélection (ou tout le calque s'il n'y en a pas). */
+  clearLayer() {
+    const target = this.paintTarget();
+    if (!target) return;
+    const c = ctx2d(target.canvas);
+    if (this.selection) {
+      c.globalCompositeOperation = "destination-out";
+      c.drawImage(this.selection, 0, 0);
+      c.globalCompositeOperation = "source-over";
+    } else {
+      c.clearRect(0, 0, this.width, this.height);
+    }
+    this.commitPixels(target.node, this.selection ? "Effacer la sélection" : "Effacer le calque");
+  }
+
+  /** Remplit la sélection (ou tout le calque) avec une couleur. */
+  fillSelection(color: string) {
+    const target = this.paintTarget();
+    if (!target) return;
+    const buf = makeCanvas(this.width, this.height);
+    const b = ctx2d(buf);
+    b.fillStyle = color;
+    b.fillRect(0, 0, this.width, this.height);
+    this.applyBuffer(target, buf, 1, false, color, target.canvas);
+    this.commitPixels(target.node, "Remplir");
+  }
+
   importImage(img: CanvasImageSource & { width: number; height: number }, name: string, fit: "contain" | "cover" | "none" = "contain") {
-    const layer = this.createLayer(name);
+    const n = this.makeNode("layer", name);
     let w = img.width;
     let h = img.height;
     if (fit !== "none") {
-      const ratio =
-        fit === "contain"
-          ? Math.min(this.width / w, this.height / h, 1)
-          : Math.max(this.width / w, this.height / h);
+      const ratio = fit === "contain" ? Math.min(this.width / w, this.height / h, 1) : Math.max(this.width / w, this.height / h);
       w *= ratio;
       h *= ratio;
     }
-    const c = ctx2d(layer.canvas);
+    const c = ctx2d(n.canvas);
     c.imageSmoothingQuality = "high";
     c.drawImage(img, (this.width - w) / 2, (this.height - h) / 2, w, h);
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    this.layers.splice(index + 1, 0, layer);
-    this.activeId = layer.id;
-    this.commitPixels(layer, "Importer une image");
+    this.insertAboveActive(n);
+    this.commitPixels(n, "Importer une image");
   }
 
-  // ---------- transformations ----------
+  // ---------- transformations globales ----------
 
-  flip(axis: "h" | "v", wholeImage: boolean) {
-    const targets = wholeImage ? this.layers : this.active ? [this.active] : [];
-    for (const layer of targets) {
-      const s = this.scratch;
-      const sc = ctx2d(s);
-      sc.clearRect(0, 0, this.width, this.height);
-      sc.drawImage(layer.canvas, 0, 0);
-      const c = ctx2d(layer.canvas);
+  flip(axis: "h" | "v") {
+    const targets: HTMLCanvasElement[] = [];
+    for (const n of this.nodes) {
+      if (n.type === "layer") targets.push(n.canvas);
+      if (n.mask) targets.push(n.mask);
+    }
+    for (const canvas of targets) {
+      const s = ctx2d(this.scratch);
+      s.clearRect(0, 0, this.width, this.height);
+      s.drawImage(canvas, 0, 0);
+      const c = ctx2d(canvas);
       c.save();
       c.clearRect(0, 0, this.width, this.height);
       if (axis === "h") {
@@ -414,87 +806,328 @@ export class EditorDocument {
         c.translate(0, this.height);
         c.scale(1, -1);
       }
-      c.drawImage(s, 0, 0);
+      c.drawImage(this.scratch, 0, 0);
       c.restore();
-      layer.version = c.getImageData(0, 0, this.width, this.height);
     }
+    for (const n of this.nodes) {
+      if (n.type === "layer") n.version = ctx2d(n.canvas).getImageData(0, 0, this.width, this.height);
+      if (n.mask) n.maskVersion = ctx2d(n.mask).getImageData(0, 0, this.width, this.height);
+    }
+    this.setSelectionVersion(null);
     this.commit(axis === "h" ? "Miroir horizontal" : "Miroir vertical");
   }
 
-  /** Redimensionne l'image entière (tous les calques sont étirés). */
   resize(width: number, height: number) {
     width = Math.max(1, Math.round(width));
     height = Math.max(1, Math.round(height));
-    for (const layer of this.layers) {
+    const scale = (src: HTMLCanvasElement) => {
       const next = makeCanvas(width, height);
       const c = ctx2d(next);
       c.imageSmoothingQuality = "high";
-      c.drawImage(layer.canvas, 0, 0, width, height);
-      layer.canvas = next;
-      layer.version = c.getImageData(0, 0, width, height);
+      c.drawImage(src, 0, 0, width, height);
+      return next;
+    };
+    for (const n of this.nodes) {
+      if (n.type === "layer") {
+        n.canvas = scale(n.canvas);
+        n.version = ctx2d(n.canvas).getImageData(0, 0, width, height);
+      }
+      if (n.mask) {
+        n.mask = scale(n.mask);
+        n.maskVersion = ctx2d(n.mask).getImageData(0, 0, width, height);
+      }
     }
     this.width = width;
     this.height = height;
     this.scratch = makeCanvas(width, height);
+    this.setSelectionVersion(null);
     this.commit(`Redimensionner en ${width}×${height}`);
   }
 
-  /** Applique luminosité, contraste, saturation et teinte au calque actif. */
   applyAdjustments(a: Adjustments) {
-    const layer = this.active;
-    if (!layer) return;
-    const s = this.scratch;
-    const sc = ctx2d(s);
-    sc.clearRect(0, 0, this.width, this.height);
-    sc.drawImage(layer.canvas, 0, 0);
-    const c = ctx2d(layer.canvas);
-    c.save();
-    c.clearRect(0, 0, this.width, this.height);
-    c.filter = adjustmentFilter(a);
-    c.drawImage(s, 0, 0);
-    c.restore();
-    this.commitPixels(layer, "Réglages de couleur");
+    const target = this.paintTarget();
+    if (!target || target.isMask) return;
+    const s = ctx2d(this.scratch);
+    s.clearRect(0, 0, this.width, this.height);
+    s.filter = adjustmentFilter(a);
+    s.drawImage(target.canvas, 0, 0);
+    s.filter = "none";
+    const c = ctx2d(target.canvas);
+    if (this.selection) {
+      s.globalCompositeOperation = "destination-in";
+      s.drawImage(this.selection, 0, 0);
+      s.globalCompositeOperation = "source-over";
+      c.globalCompositeOperation = "destination-out";
+      c.drawImage(this.selection, 0, 0);
+      c.globalCompositeOperation = "source-over";
+    } else {
+      c.clearRect(0, 0, this.width, this.height);
+    }
+    c.drawImage(this.scratch, 0, 0);
+    this.commitPixels(target.node, "Réglages de couleur");
+  }
+
+  // ---------- sélection ----------
+
+  private setSelectionVersion(v: ImageData | null) {
+    this.selVersion = v;
+    if (!v) {
+      this.selection = null;
+      this.selectionOutline = null;
+      return;
+    }
+    if (!this.selection || this.selection.width !== this.width || this.selection.height !== this.height) {
+      this.selection = makeCanvas(this.width, this.height);
+    }
+    ctx2d(this.selection).putImageData(v, 0, 0);
+    this.selectionOutline = selectionEdges(this.selection);
+  }
+
+  /** Remplace ou combine la sélection avec un nouveau masque. */
+  private combineSelection(mask: HTMLCanvasElement, mode: SelectionMode, feather: number, label: string) {
+    let result = mask;
+    if (feather > 0) {
+      result = makeCanvas(this.width, this.height);
+      const r = ctx2d(result);
+      r.filter = `blur(${feather}px)`;
+      r.drawImage(mask, 0, 0);
+      r.filter = "none";
+    }
+    if (mode !== "replace") {
+      if (this.selection) {
+        const merged = cloneCanvas(this.selection);
+        const m = ctx2d(merged);
+        m.globalCompositeOperation = mode === "add" ? "source-over" : mode === "subtract" ? "destination-out" : "destination-in";
+        m.drawImage(result, 0, 0);
+        result = merged;
+      } else if (mode !== "add") {
+        // Retirer ou croiser alors que rien n'est sélectionné : rien ne change.
+        this.emit();
+        return;
+      }
+    }
+    this.setSelectionVersion(isMaskEmpty(result) ? null : ctx2d(result).getImageData(0, 0, this.width, this.height));
+    this.commit(label);
+  }
+
+  selectAll() {
+    const m = makeCanvas(this.width, this.height);
+    const c = ctx2d(m);
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, this.width, this.height);
+    this.combineSelection(m, "replace", 0, "Tout sélectionner");
+  }
+
+  deselect() {
+    if (!this.selection) return;
+    this.setSelectionVersion(null);
+    this.commit("Désélectionner");
+  }
+
+  invertSelection() {
+    const m = makeCanvas(this.width, this.height);
+    const c = ctx2d(m);
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, this.width, this.height);
+    if (this.selection) {
+      c.globalCompositeOperation = "destination-out";
+      c.drawImage(this.selection, 0, 0);
+    }
+    this.combineSelection(m, "replace", 0, "Intervertir la sélection");
+  }
+
+  /** Adoucit le bord de la sélection (contour progressif). */
+  featherSelection(radius: number) {
+    if (!this.selection || radius <= 0) return;
+    this.combineSelection(cloneCanvas(this.selection), "replace", radius, `Contour progressif ${radius} px`);
+  }
+
+  /** Sélectionne les pixels non transparents du calque actif. */
+  selectLayerPixels() {
+    const n = this.active;
+    if (!n || n.type !== "layer") return;
+    this.combineSelection(cloneCanvas(n.canvas), "replace", 0, "Sélectionner les pixels du calque");
+  }
+
+  /** Copie la sélection (ou tout le calque) du calque actif. */
+  copy(cut = false) {
+    const n = this.active;
+    if (!n || n.type !== "layer") return false;
+    const c = cloneCanvas(n.canvas);
+    if (this.selection) {
+      const x = ctx2d(c);
+      x.globalCompositeOperation = "destination-in";
+      x.drawImage(this.selection, 0, 0);
+    }
+    this.clipboard = c;
+    if (cut) this.clearLayer();
+    return true;
+  }
+
+  get hasClipboard() {
+    return !!this.clipboard;
+  }
+
+  paste() {
+    if (!this.clipboard) return;
+    const n = this.makeNode("layer", "Collage");
+    ctx2d(n.canvas).drawImage(this.clipboard, 0, 0);
+    this.insertAboveActive(n);
+    this.commitPixels(n, "Coller");
+  }
+
+  /** Nouveau calque à partir de la sélection (Ctrl+J). */
+  layerFromSelection() {
+    const name = this.active?.name ?? "Calque";
+    if (!this.copy()) return;
+    const n = this.makeNode("layer", `${name} (copie de sélection)`);
+    ctx2d(n.canvas).drawImage(this.clipboard!, 0, 0);
+    this.insertAboveActive(n);
+    this.commitPixels(n, "Calque par copier");
+  }
+
+  /** Utilise la sélection du calque actif comme image du tampon. */
+  stampFromSelection() {
+    const n = this.active;
+    if (!n || n.type !== "layer") return false;
+    const c = cloneCanvas(n.canvas);
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = this.width;
+    let y1 = this.height;
+    if (this.selection) {
+      const x = ctx2d(c);
+      x.globalCompositeOperation = "destination-in";
+      x.drawImage(this.selection, 0, 0);
+      // Recadre sur la zone sélectionnée.
+      const a = ctx2d(this.selection).getImageData(0, 0, this.width, this.height).data;
+      x0 = this.width;
+      y0 = this.height;
+      x1 = 0;
+      y1 = 0;
+      for (let y = 0; y < this.height; y++)
+        for (let xx = 0; xx < this.width; xx++)
+          if (a[(y * this.width + xx) * 4 + 3]) {
+            if (xx < x0) x0 = xx;
+            if (y < y0) y0 = y;
+            if (xx + 1 > x1) x1 = xx + 1;
+            if (y + 1 > y1) y1 = y + 1;
+          }
+      if (x1 <= x0 || y1 <= y0) return false;
+    }
+    const out = makeCanvas(x1 - x0, y1 - y0);
+    ctx2d(out).drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+    this.stampImage = out;
+    this.emit();
+    return true;
   }
 
   // ---------- rendu ----------
 
-  /** Dessine l'image finale. Pendant un trait, celui-ci est affiché sur le calque actif. */
-  render(target: CanvasRenderingContext2D, preview?: Adjustments | null) {
-    target.clearRect(0, 0, this.width, this.height);
-    for (const layer of this.layers) {
-      if (!layer.visible) continue;
-      let source: HTMLCanvasElement = layer.canvas;
-      const isActive = layer.id === this.activeId;
-      if (isActive && (this.stroke || (preview && !isNeutral(preview)))) {
-        const sc = ctx2d(this.scratch);
-        sc.save();
-        sc.clearRect(0, 0, this.width, this.height);
-        if (preview && !isNeutral(preview)) sc.filter = adjustmentFilter(preview);
-        sc.drawImage(layer.canvas, 0, 0);
-        sc.filter = "none";
-        if (this.stroke) {
-          sc.globalAlpha = this.strokeOpacity;
-          sc.globalCompositeOperation = this.strokeTool === "eraser" ? "destination-out" : "source-over";
-          sc.drawImage(this.stroke, 0, 0);
+  private compositeInto(dst: HTMLCanvasElement, src: HTMLCanvasElement, opacity: number, blend: BlendMode) {
+    if (isCustomBlend(blend)) {
+      customBlend(dst, src, blend, opacity);
+      return;
+    }
+    const c = ctx2d(dst);
+    c.save();
+    c.globalAlpha = opacity;
+    c.globalCompositeOperation = blend;
+    c.drawImage(src, 0, 0);
+    c.restore();
+  }
+
+  /**
+   * Contenu d'un nœud (pixels, masque, effets), sans son opacité ni son mode.
+   * Le canvas renvoyé est emprunté au pool : le rendre avec giveBack.
+   */
+  private nodeContent(n: DocNode, preview: Adjustments | null): HTMLCanvasElement {
+    const out = borrow(this.width, this.height);
+    const o = ctx2d(out);
+    const isActive = n.id === this.activeId;
+    if (n.type === "group") {
+      this.renderChildren(n.id, out, preview);
+    } else {
+      const live = isActive && !!this.gesture && !this.editingMask;
+      if (isActive && preview && !isNeutral(preview) && !this.editingMask) o.filter = adjustmentFilter(preview);
+      const pixels = live ? this.livePixels() : n.canvas;
+      o.drawImage(pixels, 0, 0);
+      o.filter = "none";
+      if (live) giveBack(pixels);
+    }
+    if (n.mask && n.maskEnabled) {
+      const live = isActive && !!this.gesture && this.editingMask;
+      const mask = live ? this.livePixels() : n.mask;
+      o.globalCompositeOperation = "destination-in";
+      o.drawImage(mask, 0, 0);
+      o.globalCompositeOperation = "source-over";
+      if (live) giveBack(mask);
+    }
+    if (hasEffects(n.effects)) {
+      const fx = borrow(this.width, this.height);
+      renderWithEffects(fx, out, n.effects);
+      giveBack(out);
+      return fx;
+    }
+    return out;
+  }
+
+  /** Pixels de la cible pendant un geste (cible + tampon du trait en cours). */
+  private livePixels(): HTMLCanvasElement {
+    const g = this.gesture!;
+    const out = borrow(this.width, this.height);
+    if (!g.target || !g.node) return out;
+    ctx2d(out).drawImage(g.target, 0, 0);
+    if (g.buffer) this.applyBuffer({ node: g.node, isMask: g.target === g.node.mask }, g.buffer, g.opacity, g.erase, g.settings.color, out);
+    return out;
+  }
+
+  private renderChildren(parentId: string | null, target: HTMLCanvasElement, preview: Adjustments | null) {
+    const kids = this.children(parentId);
+    for (let i = 0; i < kids.length; i++) {
+      const base = kids[i];
+      if (base.clip && i > 0) continue; // dessiné avec son calque de base
+      const clipped: DocNode[] = [];
+      for (let j = i + 1; j < kids.length && kids[j].clip; j++) clipped.push(kids[j]);
+      if (!base.visible) continue;
+      const content = this.nodeContent(base, preview);
+      if (clipped.length) {
+        const c = ctx2d(content);
+        for (const k of clipped) {
+          if (!k.visible) continue;
+          const kc = this.nodeContent(k, preview);
+          const tmp = borrow(this.width, this.height);
+          const t = ctx2d(tmp);
+          t.drawImage(content, 0, 0);
+          this.compositeInto(tmp, kc, k.opacity, k.blend);
+          // On ne garde que ce qui recouvre le calque de base.
+          t.globalCompositeOperation = "destination-in";
+          t.drawImage(content, 0, 0);
+          c.clearRect(0, 0, this.width, this.height);
+          c.drawImage(tmp, 0, 0);
+          giveBack(tmp);
+          giveBack(kc);
         }
-        sc.restore();
-        source = this.scratch;
       }
-      target.save();
-      target.globalAlpha = layer.opacity;
-      target.globalCompositeOperation = layer.blend;
-      target.drawImage(source, 0, 0);
-      target.restore();
+      this.compositeInto(target, content, base.opacity, base.blend);
+      giveBack(content);
     }
   }
 
-  /** Image finale à plat, prête à être enregistrée. */
+  render(target: CanvasRenderingContext2D, preview?: Adjustments | null) {
+    const out = borrow(this.width, this.height);
+    this.renderChildren(null, out, preview ?? null);
+    target.clearRect(0, 0, this.width, this.height);
+    target.drawImage(out, 0, 0);
+    giveBack(out);
+  }
+
   flatten(): HTMLCanvasElement {
     const out = makeCanvas(this.width, this.height);
-    const stroke = this.stroke;
-    this.stroke = null;
-    this.render(ctx2d(out));
-    this.stroke = stroke;
+    const g = this.gesture;
+    this.gesture = null;
+    this.renderChildren(null, out, null);
+    this.gesture = g;
     return out;
   }
 
@@ -519,170 +1152,484 @@ export class EditorDocument {
 
   // ---------- projet .ttsu ----------
 
-  /** Sérialise le document (tous les calques) au format projet `.ttsu` (JSON). */
   toProject(): Uint8Array {
     const project: ProjectFile = {
       format: "ttsu-project",
-      version: 1,
+      version: 2,
       app: "TCG Texture Studio Ultimate",
       savedAt: new Date().toISOString(),
       name: this.name,
       width: this.width,
       height: this.height,
       texturePath: this.filePath,
-      activeIndex: Math.max(0, this.layers.findIndex((l) => l.id === this.activeId)),
-      layers: this.layers.map((l) => ({
-        name: l.name,
-        visible: l.visible,
-        opacity: l.opacity,
-        blend: l.blend,
-        png: l.canvas.toDataURL("image/png"),
+      activeIndex: Math.max(0, this.nodes.findIndex((n) => n.id === this.activeId)),
+      nodes: this.nodes.map((n) => ({
+        id: n.id,
+        type: n.type,
+        parentId: n.parentId,
+        name: n.name,
+        visible: n.visible,
+        opacity: n.opacity,
+        blend: n.blend,
+        locked: n.locked,
+        lockAlpha: n.lockAlpha,
+        clip: n.clip,
+        collapsed: n.collapsed,
+        effects: n.effects,
+        maskEnabled: n.maskEnabled,
+        png: n.type === "layer" ? n.canvas.toDataURL("image/png") : null,
+        mask: n.mask ? n.mask.toDataURL("image/png") : null,
       })),
     };
     return new TextEncoder().encode(JSON.stringify(project));
   }
 
   static async fromProject(bytes: Uint8Array, projectPath: string | null): Promise<EditorDocument> {
-    let p: ProjectFile;
+    let p: ProjectFile & { layers?: { name: string; visible: boolean; opacity: number; blend: BlendMode; png: string }[] };
     try {
       p = JSON.parse(new TextDecoder().decode(bytes));
     } catch {
       throw new Error("Ce fichier n'est pas un projet TTSU valide.");
     }
-    if (p.format !== "ttsu-project" || !Array.isArray(p.layers) || !p.layers.length) {
-      throw new Error("Ce fichier n'est pas un projet TTSU valide.");
-    }
-    if (p.version > 1) throw new Error("Ce projet vient d'une version plus récente de l'appli.");
+    if (p.format !== "ttsu-project") throw new Error("Ce fichier n'est pas un projet TTSU valide.");
+    if (p.version > 2) throw new Error("Ce projet vient d'une version plus récente de l'appli.");
+    // Les projets v1 n'avaient qu'une liste de calques.
+    const entries: ProjectNode[] =
+      p.version === 1
+        ? (p.layers ?? []).map((l, i) => ({
+            ...l,
+            id: `v1-${i}`,
+            type: "layer" as const,
+            parentId: null,
+            locked: false,
+            lockAlpha: false,
+            clip: false,
+            collapsed: false,
+            effects: {},
+            maskEnabled: true,
+            mask: null,
+          }))
+        : p.nodes;
+    if (!entries?.length) throw new Error("Ce projet ne contient aucun calque.");
+
+    const loadInto = async (dataUrl: string, canvas: HTMLCanvasElement) => {
+      const img = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      ctx2d(canvas).drawImage(img, 0, 0);
+    };
+
     const doc = new EditorDocument(p.width, p.height, p.name);
-    for (const l of p.layers) {
-      const layer = doc.createLayer(l.name);
-      Object.assign(layer, { visible: l.visible, opacity: l.opacity, blend: l.blend });
-      const blob = await (await fetch(l.png)).blob();
-      const img = await createImageBitmap(blob);
-      const c = ctx2d(layer.canvas);
-      c.drawImage(img, 0, 0);
-      layer.version = c.getImageData(0, 0, doc.width, doc.height);
-      doc.layers.push(layer);
+    const idMap = new Map<string, string>();
+    for (const e of entries) {
+      const n = doc.makeNode(e.type, e.name);
+      idMap.set(e.id, n.id);
+      Object.assign(n, {
+        visible: e.visible,
+        opacity: e.opacity,
+        blend: e.blend,
+        locked: e.locked,
+        lockAlpha: e.lockAlpha,
+        clip: e.clip,
+        collapsed: e.collapsed,
+        effects: e.effects ?? {},
+        maskEnabled: e.maskEnabled ?? true,
+      });
+      if (e.png && n.type === "layer") {
+        await loadInto(e.png, n.canvas);
+        n.version = ctx2d(n.canvas).getImageData(0, 0, doc.width, doc.height);
+      }
+      if (e.mask) {
+        n.mask = makeCanvas(doc.width, doc.height);
+        await loadInto(e.mask, n.mask);
+        n.maskVersion = ctx2d(n.mask).getImageData(0, 0, doc.width, doc.height);
+      }
+      doc.nodes.push(n);
     }
-    doc.activeId = doc.layers[Math.min(p.activeIndex ?? 0, doc.layers.length - 1)].id;
+    entries.forEach((e, i) => (doc.nodes[i].parentId = e.parentId ? (idMap.get(e.parentId) ?? null) : null));
+    doc.activeId = doc.nodes[Math.min(p.activeIndex ?? 0, doc.nodes.length - 1)].id;
     doc.filePath = p.texturePath ?? null;
     doc.projectPath = projectPath;
     doc.pushHistory("Ouverture du projet");
     return doc;
   }
 
-  // ---------- outils ----------
+  // ---------- cible de peinture ----------
 
-  private strokeOpacity = 1;
+  /** Canvas sur lequel travaillent les outils : pixels du calque actif, ou son masque. */
+  private paintTarget(): Target | null {
+    const n = this.active;
+    if (!n) return null;
+    if (n.locked) {
+      this.fail(`« ${n.name} » est verrouillé.`);
+      return null;
+    }
+    if (this.editingMask && n.mask) return { node: n, canvas: n.mask, isMask: true };
+    if (n.type === "group") {
+      this.fail("Choisis un calque : on ne peut pas peindre directement sur un groupe (sauf sur son masque).");
+      return null;
+    }
+    return { node: n, canvas: n.canvas, isMask: false };
+  }
+
+  /**
+   * Applique un tampon de trait sur `out` en respectant la sélection, le
+   * verrou de transparence et le mode masque.
+   */
+  private applyBuffer(
+    target: { node: DocNode; isMask: boolean },
+    buffer: HTMLCanvasElement,
+    opacity: number,
+    erase: boolean,
+    color: string,
+    out: HTMLCanvasElement,
+  ) {
+    let src = buffer;
+    let borrowed: HTMLCanvasElement | null = null;
+    if (this.selection) {
+      borrowed = borrow(this.width, this.height);
+      const b = ctx2d(borrowed);
+      b.drawImage(buffer, 0, 0);
+      b.globalCompositeOperation = "destination-in";
+      b.drawImage(this.selection, 0, 0);
+      src = borrowed;
+    }
+    const o = ctx2d(out);
+    o.save();
+    o.globalAlpha = opacity;
+    if (target.isMask) {
+      // Sur un masque : couleur claire = révéler, couleur sombre ou gomme = cacher.
+      o.globalCompositeOperation = erase || luminance(color) < 0.5 ? "destination-out" : "source-over";
+    } else if (erase) {
+      o.globalCompositeOperation = "destination-out";
+    } else {
+      o.globalCompositeOperation = target.node.lockAlpha ? "source-atop" : "source-over";
+    }
+    o.drawImage(src, 0, 0);
+    o.restore();
+    if (borrowed) giveBack(borrowed);
+  }
+
+  // ---------- outils ----------
 
   pickColor(x: number, y: number): string | null {
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
-    const flat = this.flatten();
-    const [r, g, b, a] = ctx2d(flat).getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+    const [r, g, b, a] = ctx2d(this.flatten()).getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
     if (a === 0) return null;
     return rgbToHex(r, g, b);
   }
 
-  pointerDown(tool: Tool, x: number, y: number, s: ToolSettings) {
-    const layer = this.active;
-    if (!layer) return;
-    this.startPoint = { x, y };
-    this.lastPoint = { x, y };
+  private selectionModeFrom(s: ToolSettings, m: Modifiers): SelectionMode {
+    if (m.shift && m.alt) return "intersect";
+    if (m.shift) return "add";
+    if (m.alt) return "subtract";
+    return s.selectionMode;
+  }
+
+  /** Alt + clic avec l'outil clone : définit la zone source. */
+  setCloneSource(x: number, y: number) {
+    this.cloneSource = { x, y };
+    this.cloneOffset = null;
+    this.emit();
+  }
+
+  pointerDown(tool: Tool, x: number, y: number, s: ToolSettings, m: Modifiers = {}) {
+    if (this.gesture) return;
+    const start = { x, y };
+    const base: Gesture = {
+      tool,
+      start,
+      last: start,
+      buffer: null,
+      erase: false,
+      opacity: s.opacity,
+      target: null,
+      node: null,
+      settings: s,
+      mods: m,
+      distance: 0,
+    };
+
+    if (tool === "wand") return this.magicWand(x, y, s, m);
+    if (tool === "polyLasso" || tool === "polygon") {
+      if (this.addPolyPoint(x, y) === "close") this.finishPoly(tool, s, m);
+      return;
+    }
+    if (tool === "pen") return this.penDown(x, y);
+    if (tool === "selRect" || tool === "selEllipse" || tool === "lasso") {
+      this.gesture = base;
+      if (tool === "lasso") this.overlay = { kind: "lasso", points: [start] };
+      return;
+    }
+
+    const target = this.paintTarget();
+    if (!target) return;
+    if (tool === "text") {
+      if (target.isMask) return this.fail("Le texte ne peut pas être posé sur un masque.");
+      return this.drawText(x, y, s);
+    }
+    if (tool === "fill") return this.bucketFill(target, x, y, s);
+    if (tool === "clone" && !this.cloneSource) return this.fail("Clone : fais d'abord Alt + clic sur la zone à copier.");
+    if (tool === "stamp" && !this.stampImage) return this.fail("Tampon : choisis d'abord une image dans les options de l'outil.");
+
+    const g: Gesture = { ...base, buffer: makeCanvas(this.width, this.height), erase: tool === "eraser", target: target.canvas, node: target.node };
+    this.gesture = g;
+
+    if (tool === "move") {
+      g.buffer = null;
+      const baseCanvas = cloneCanvas(target.canvas);
+      const piece = cloneCanvas(target.canvas);
+      if (this.selection) {
+        const p = ctx2d(piece);
+        p.globalCompositeOperation = "destination-in";
+        p.drawImage(this.selection, 0, 0);
+        const b = ctx2d(baseCanvas);
+        b.globalCompositeOperation = "destination-out";
+        b.drawImage(this.selection, 0, 0);
+      } else {
+        ctx2d(baseCanvas).clearRect(0, 0, this.width, this.height);
+      }
+      g.float = { base: baseCanvas, piece, selection: this.selection ? cloneCanvas(this.selection) : null };
+      return;
+    }
+    if (DIRECT_TOOLS.includes(tool)) {
+      g.buffer = null;
+      this.directDab(x, y);
+      this.emit();
+      return;
+    }
+    if (tool === "clone") {
+      g.source = cloneCanvas(target.canvas);
+      if (!this.cloneOffset) this.cloneOffset = { x: this.cloneSource!.x - x, y: this.cloneSource!.y - y };
+    }
+    if (PAINT_TOOLS.includes(tool)) {
+      this.paintSegment(x, y, x, y);
+      if (tool === "airbrush") {
+        g.timer = window.setInterval(() => {
+          if (this.gesture !== g) return;
+          this.airbrushDab(g.last.x, g.last.y);
+          this.emit();
+        }, 40);
+      }
+    }
+    this.emit();
+  }
+
+  /** Déplacement sans bouton enfoncé (aperçu du polygone). */
+  hover(tool: Tool, x: number, y: number) {
+    if (this.overlay?.kind === "poly" && (tool === "polygon" || tool === "polyLasso")) {
+      this.overlay = { ...this.overlay, cursor: { x, y } };
+      this.emit();
+    }
+  }
+
+  pointerMove(tool: Tool, x: number, y: number, s: ToolSettings, m: Modifiers = {}) {
+    const g = this.gesture;
+    if (!g) {
+      if (tool === "pen" && this.penDragIndex !== null) this.penDrag(x, y);
+      return;
+    }
+    g.mods = m;
+    const { start } = g;
+    let ex = x;
+    let ey = y;
 
     switch (tool) {
       case "brush":
+      case "pencil":
       case "eraser":
-        this.stroke = makeCanvas(this.width, this.height);
-        this.strokeTool = tool;
-        this.strokeOpacity = s.opacity;
-        this.dab(x, y, x, y, s);
-        this.emit();
+      case "airbrush":
+      case "clone":
+      case "stamp":
+        this.paintSegment(g.last.x, g.last.y, x, y);
         break;
-      case "rect":
-        this.stroke = makeCanvas(this.width, this.height);
-        this.strokeTool = tool;
-        this.strokeOpacity = s.opacity;
+      case "blur":
+      case "sharpen":
+      case "dodge":
+      case "burn": {
+        const d = Math.hypot(x - g.last.x, y - g.last.y);
+        const step = Math.max(1, s.size * 0.3);
+        const n = Math.floor(d / step);
+        if (n === 0) return;
+        for (let i = 1; i <= n; i++) {
+          const t = (i * step) / d;
+          this.directDab(g.last.x + (x - g.last.x) * t, g.last.y + (y - g.last.y) * t);
+        }
+        ex = g.last.x + ((x - g.last.x) * n * step) / d;
+        ey = g.last.y + ((y - g.last.y) * n * step) / d;
         break;
-      case "move":
-        this.moveOrigin = ctx2d(layer.canvas).getImageData(0, 0, this.width, this.height);
-        break;
-      case "fill":
-        this.floodFill(layer, Math.floor(x), Math.floor(y), s);
-        break;
-      case "text":
-        this.drawText(x, y, s);
-        break;
-    }
-  }
-
-  pointerMove(tool: Tool, x: number, y: number, s: ToolSettings, shift = false) {
-    const layer = this.active;
-    if (!layer || !this.lastPoint || !this.startPoint) return;
-    if ((tool === "brush" || tool === "eraser") && this.stroke) {
-      this.dab(this.lastPoint.x, this.lastPoint.y, x, y, s);
-      this.lastPoint = { x, y };
-      this.emit();
-    } else if (tool === "rect" && this.stroke) {
-      const c = ctx2d(this.stroke);
-      c.clearRect(0, 0, this.width, this.height);
-      let w = x - this.startPoint.x;
-      let h = y - this.startPoint.y;
-      if (shift) {
-        const m = Math.max(Math.abs(w), Math.abs(h));
-        w = Math.sign(w) * m;
-        h = Math.sign(h) * m;
       }
-      if (s.fillShape) {
-        c.fillStyle = s.color;
-        c.fillRect(this.startPoint.x, this.startPoint.y, w, h);
-      } else {
+      case "line": {
+        if (m.shift) [ex, ey] = snap45(start.x, start.y, x, y);
+        const c = ctx2d(g.buffer!);
+        c.clearRect(0, 0, this.width, this.height);
         c.strokeStyle = s.color;
         c.lineWidth = s.size;
-        c.lineJoin = "miter";
-        c.strokeRect(this.startPoint.x, this.startPoint.y, w, h);
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(start.x, start.y);
+        c.lineTo(ex, ey);
+        c.stroke();
+        break;
       }
-      this.emit();
-    } else if (tool === "move" && this.moveOrigin) {
-      const c = ctx2d(layer.canvas);
-      c.clearRect(0, 0, this.width, this.height);
-      const sc = ctx2d(this.scratch);
-      sc.putImageData(this.moveOrigin, 0, 0);
-      c.drawImage(this.scratch, Math.round(x - this.startPoint.x), Math.round(y - this.startPoint.y));
-      this.emit();
+      case "rect":
+      case "ellipse": {
+        [ex, ey] = m.shift ? square(start.x, start.y, x, y) : [x, y];
+        const c = ctx2d(g.buffer!);
+        c.clearRect(0, 0, this.width, this.height);
+        c.fillStyle = s.color;
+        c.strokeStyle = s.color;
+        c.lineWidth = s.size;
+        c.beginPath();
+        if (tool === "rect") c.rect(start.x, start.y, ex - start.x, ey - start.y);
+        else c.ellipse((start.x + ex) / 2, (start.y + ey) / 2, Math.abs(ex - start.x) / 2, Math.abs(ey - start.y) / 2, 0, 0, Math.PI * 2);
+        if (s.fillShape) c.fill();
+        else c.stroke();
+        break;
+      }
+      case "gradient": {
+        if (m.shift) [ex, ey] = snap45(start.x, start.y, x, y);
+        this.drawGradient(g.buffer!, start.x, start.y, ex, ey, s);
+        this.overlay = { kind: "shape", shape: "line", x0: start.x, y0: start.y, x1: ex, y1: ey };
+        break;
+      }
+      case "move": {
+        const f = g.float!;
+        const dx = Math.round(x - start.x);
+        const dy = Math.round(y - start.y);
+        const c = ctx2d(g.target!);
+        c.clearRect(0, 0, this.width, this.height);
+        c.drawImage(f.base, 0, 0);
+        c.drawImage(f.piece, dx, dy);
+        if (f.selection && this.selection) {
+          const sc = ctx2d(this.selection);
+          sc.clearRect(0, 0, this.width, this.height);
+          sc.drawImage(f.selection, dx, dy);
+          this.selectionOutline = null;
+        }
+        break;
+      }
+      case "selRect":
+      case "selEllipse":
+        [ex, ey] = m.shift && !m.alt ? square(start.x, start.y, x, y) : [x, y];
+        this.overlay = { kind: "shape", shape: tool === "selRect" ? "rect" : "ellipse", x0: start.x, y0: start.y, x1: ex, y1: ey };
+        break;
+      case "lasso":
+        if (this.overlay?.kind === "lasso") this.overlay.points.push({ x, y });
+        break;
     }
+    g.last = { x: ex, y: ey };
+    this.emit();
   }
 
   pointerUp(tool: Tool) {
-    const layer = this.active;
-    if (!layer) return;
-    if (this.stroke && (tool === "brush" || tool === "eraser" || tool === "rect")) {
-      const c = ctx2d(layer.canvas);
-      c.save();
-      c.globalAlpha = this.strokeOpacity;
-      c.globalCompositeOperation = tool === "eraser" ? "destination-out" : "source-over";
-      c.drawImage(this.stroke, 0, 0);
-      c.restore();
-      this.stroke = null;
-      this.strokeTool = null;
-      this.commitPixels(layer, tool === "brush" ? "Pinceau" : tool === "eraser" ? "Gomme" : "Rectangle");
-    } else if (tool === "move" && this.moveOrigin) {
-      this.moveOrigin = null;
-      this.commitPixels(layer, "Déplacer");
+    const g = this.gesture;
+    if (!g) {
+      if (tool === "pen") this.penDragIndex = null;
+      return;
     }
-    this.lastPoint = null;
-    this.startPoint = null;
+    if (g.timer) clearInterval(g.timer);
+    const overlay = this.overlay;
+    this.gesture = null;
+    this.overlay = null;
+
+    if (tool === "selRect" || tool === "selEllipse" || tool === "lasso") {
+      const mode = this.selectionModeFrom(g.settings, g.mods);
+      const mask = makeCanvas(this.width, this.height);
+      const c = ctx2d(mask);
+      c.fillStyle = "#fff";
+      c.beginPath();
+      if (tool === "lasso") {
+        const pts = overlay?.kind === "lasso" ? dedupe(overlay.points) : [];
+        if (pts.length < 3) return this.emit();
+        c.moveTo(pts[0].x, pts[0].y);
+        pts.forEach((p) => c.lineTo(p.x, p.y));
+        c.closePath();
+      } else {
+        const { start, last } = g;
+        if (Math.abs(last.x - start.x) < 1 && Math.abs(last.y - start.y) < 1) {
+          // Simple clic : on désélectionne, comme dans Photoshop.
+          if (mode === "replace") this.deselect();
+          else this.emit();
+          return;
+        }
+        if (tool === "selRect") c.rect(start.x, start.y, last.x - start.x, last.y - start.y);
+        else c.ellipse((start.x + last.x) / 2, (start.y + last.y) / 2, Math.abs(last.x - start.x) / 2, Math.abs(last.y - start.y) / 2, 0, 0, Math.PI * 2);
+      }
+      c.fill();
+      this.combineSelection(mask, mode, g.settings.feather, labelFor(tool));
+      return;
+    }
+
+    const node = g.node!;
+    if (tool === "move") {
+      if (g.float?.selection && this.selection) {
+        this.selVersion = ctx2d(this.selection).getImageData(0, 0, this.width, this.height);
+        this.selectionOutline = selectionEdges(this.selection);
+      }
+      this.commitPixels(node, "Déplacer");
+      return;
+    }
+    if (DIRECT_TOOLS.includes(tool)) {
+      this.commitPixels(node, labelFor(tool));
+      return;
+    }
+    if (g.buffer) {
+      this.applyBuffer({ node, isMask: g.target === node.mask }, g.buffer, g.opacity, g.erase, g.settings.color, g.target!);
+      this.commitPixels(node, labelFor(tool));
+    }
   }
 
-  /** Trace un segment de pinceau sur le canvas du trait en cours. */
-  private dab(x0: number, y0: number, x1: number, y1: number, s: ToolSettings) {
-    if (!this.stroke) return;
-    const c = ctx2d(this.stroke);
+  // ---------- pinceaux ----------
+
+  private paintSegment(x0: number, y0: number, x1: number, y1: number) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const c = ctx2d(g.buffer!);
     const radius = Math.max(0.5, s.size / 2);
-    const color = this.strokeTool === "eraser" ? "#000000" : s.color;
+    const color = g.erase ? "#000000" : s.color;
+
+    if (g.tool === "pencil") {
+      // Crayon : pixels nets, sans anticrénelage.
+      c.fillStyle = color;
+      const size = Math.max(1, Math.round(s.size));
+      const half = Math.floor(size / 2);
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        c.fillRect(Math.floor(x0 + (x1 - x0) * t) - half, Math.floor(y0 + (y1 - y0) * t) - half, size, size);
+      }
+      return;
+    }
+
+    if (g.tool === "airbrush") {
+      const d = Math.hypot(x1 - x0, y1 - y0);
+      const n = Math.max(1, Math.ceil(d / Math.max(1, radius * 0.5)));
+      for (let i = 0; i <= n; i++) this.airbrushDab(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+      return;
+    }
+
+    if (g.tool === "clone" || g.tool === "stamp") {
+      const d = Math.hypot(x1 - x0, y1 - y0);
+      const spacing = g.tool === "stamp" ? this.stampSize(s).w * 0.9 : Math.max(1, radius * 0.25);
+      if (d === 0) {
+        if (g.distance === 0) {
+          this.imageDab(x0, y0);
+          g.distance = 0.0001;
+        }
+        return;
+      }
+      let travelled = 0;
+      while (g.distance + (d - travelled) >= spacing) {
+        travelled += spacing - g.distance;
+        const t = travelled / d;
+        this.imageDab(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        g.distance = 0;
+      }
+      g.distance += d - travelled;
+      return;
+    }
 
     if (s.hardness >= 0.99) {
       c.strokeStyle = color;
-      c.fillStyle = color;
       c.lineWidth = radius * 2;
       c.lineCap = "round";
       c.lineJoin = "round";
@@ -692,9 +1639,7 @@ export class EditorDocument {
       c.stroke();
       return;
     }
-
-    // Pinceau doux : on pose des tampons à dégradé radial le long du segment.
-    const [r, g, b] = hexToRgb(color);
+    const [r, gg, b] = hexToRgb(color);
     const dist = Math.hypot(x1 - x0, y1 - y0);
     const step = Math.max(1, radius * 0.25);
     const count = Math.max(1, Math.ceil(dist / step));
@@ -703,9 +1648,9 @@ export class EditorDocument {
       const x = x0 + (x1 - x0) * t;
       const y = y0 + (y1 - y0) * t;
       const grad = c.createRadialGradient(x, y, 0, x, y, radius);
-      grad.addColorStop(0, `rgba(${r},${g},${b},1)`);
-      grad.addColorStop(Math.max(0.01, s.hardness), `rgba(${r},${g},${b},1)`);
-      grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      grad.addColorStop(0, `rgba(${r},${gg},${b},1)`);
+      grad.addColorStop(Math.max(0.01, s.hardness), `rgba(${r},${gg},${b},1)`);
+      grad.addColorStop(1, `rgba(${r},${gg},${b},0)`);
       c.fillStyle = grad;
       c.beginPath();
       c.arc(x, y, radius, 0, Math.PI * 2);
@@ -713,70 +1658,377 @@ export class EditorDocument {
     }
   }
 
-  private floodFill(layer: Layer, sx: number, sy: number, s: ToolSettings) {
-    if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) return;
-    const c = ctx2d(layer.canvas);
-    const img = c.getImageData(0, 0, this.width, this.height);
-    const d = img.data;
-    const w = this.width;
-    const h = this.height;
-    const start = (sy * w + sx) * 4;
-    const target = [d[start], d[start + 1], d[start + 2], d[start + 3]];
-    const [r, g, b] = hexToRgb(s.color);
-    const a = Math.round(s.opacity * 255);
-    const tol = s.tolerance * 4;
-
-    const matches = (i: number) =>
-      Math.abs(d[i] - target[0]) +
-        Math.abs(d[i + 1] - target[1]) +
-        Math.abs(d[i + 2] - target[2]) +
-        Math.abs(d[i + 3] - target[3]) <=
-      tol;
-
-    if (Math.abs(target[0] - r) + Math.abs(target[1] - g) + Math.abs(target[2] - b) + Math.abs(target[3] - a) === 0) return;
-
-    const seen = new Uint8Array(w * h);
-    const stack = [sx, sy];
-    while (stack.length) {
-      const y = stack.pop()!;
-      const x = stack.pop()!;
-      let lx = x;
-      while (lx >= 0 && !seen[y * w + lx] && matches((y * w + lx) * 4)) lx--;
-      lx++;
-      let rx = x;
-      while (rx < w && !seen[y * w + rx] && matches((y * w + rx) * 4)) rx++;
-      for (let px = lx; px < rx; px++) {
-        const p = y * w + px;
-        seen[p] = 1;
-        const i = p * 4;
-        d[i] = r;
-        d[i + 1] = g;
-        d[i + 2] = b;
-        d[i + 3] = a;
-        if (y > 0 && !seen[p - w] && matches((p - w) * 4)) stack.push(px, y - 1);
-        if (y < h - 1 && !seen[p + w] && matches((p + w) * 4)) stack.push(px, y + 1);
-      }
-    }
-    c.putImageData(img, 0, 0);
-    this.commitPixels(layer, "Remplissage");
+  /** Aérographe : dépôt progressif, la couleur s'accumule tant qu'on reste appuyé. */
+  private airbrushDab(x: number, y: number) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const c = ctx2d(g.buffer!);
+    const radius = Math.max(1, s.size / 2);
+    const [r, gg, b] = hexToRgb(s.color);
+    const a = Math.max(0.01, s.flow) * 0.25;
+    const grad = c.createRadialGradient(x, y, 0, x, y, radius);
+    grad.addColorStop(0, `rgba(${r},${gg},${b},${a})`);
+    grad.addColorStop(Math.min(0.99, Math.max(0, s.hardness * 0.8)), `rgba(${r},${gg},${b},${a * 0.7})`);
+    grad.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(x, y, radius, 0, Math.PI * 2);
+    c.fill();
   }
 
-  /** Pose le texte sur un nouveau calque. */
+  private stampSize(s: ToolSettings) {
+    const img = this.stampImage!;
+    const k = s.stampScale / 100;
+    return { w: Math.max(1, img.width * k), h: Math.max(1, img.height * k) };
+  }
+
+  /** Dépôt d'image : morceau cloné (clone) ou image du tampon. */
+  private imageDab(x: number, y: number) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const c = ctx2d(g.buffer!);
+    if (g.tool === "stamp") {
+      const { w, h } = this.stampSize(s);
+      c.drawImage(this.stampImage!, x - w / 2, y - h / 2, w, h);
+      return;
+    }
+    const radius = Math.max(1, s.size / 2);
+    const size = Math.ceil(radius * 2);
+    const dab = borrow(size, size);
+    const d = ctx2d(dab);
+    d.drawImage(g.source!, x + this.cloneOffset!.x - radius, y + this.cloneOffset!.y - radius, size, size, 0, 0, size, size);
+    const grad = d.createRadialGradient(radius, radius, 0, radius, radius, radius);
+    grad.addColorStop(0, "rgba(0,0,0,1)");
+    grad.addColorStop(Math.max(0.01, s.hardness), "rgba(0,0,0,1)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    d.globalCompositeOperation = "destination-in";
+    d.fillStyle = grad;
+    d.fillRect(0, 0, size, size);
+    d.globalCompositeOperation = "source-over";
+    c.drawImage(dab, x - radius, y - radius);
+    giveBack(dab);
+  }
+
+  /** Flou, netteté, densité − et densité + : modifient directement la cible. */
+  private directDab(x: number, y: number) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const target = g.target!;
+    const radius = Math.max(2, s.size / 2);
+    const pad = g.tool === "blur" ? Math.ceil(radius * 0.5) + 2 : 2;
+    const x0 = Math.max(0, Math.floor(x - radius - pad));
+    const y0 = Math.max(0, Math.floor(y - radius - pad));
+    const x1 = Math.min(this.width, Math.ceil(x + radius + pad));
+    const y1 = Math.min(this.height, Math.ceil(y + radius + pad));
+    const w = x1 - x0;
+    const h = y1 - y0;
+    if (w <= 0 || h <= 0) return;
+    const tc = ctx2d(target);
+    const orig = tc.getImageData(x0, y0, w, h);
+    let mod: ImageData;
+
+    if (g.tool === "blur") {
+      const tmp = borrow(w, h);
+      const t = ctx2d(tmp);
+      t.filter = `blur(${Math.max(0.5, radius * 0.12 * (0.3 + s.strength))}px)`;
+      t.drawImage(target, x0, y0, w, h, 0, 0, w, h);
+      t.filter = "none";
+      mod = t.getImageData(0, 0, w, h);
+      giveBack(tmp);
+    } else {
+      mod = new ImageData(new Uint8ClampedArray(orig.data), w, h);
+      if (g.tool === "sharpen") sharpenRegion(mod, 0.1 + s.strength * 0.4);
+      else {
+        const dodge = g.tool === "dodge";
+        const k = 0.3;
+        const d = mod.data;
+        for (let i = 0; i < d.length; i += 4) {
+          for (let ch = 0; ch < 3; ch++) d[i + ch] = dodge ? d[i + ch] + (255 - d[i + ch]) * k : d[i + ch] * (1 - k);
+        }
+      }
+    }
+    const sel = this.selection ? ctx2d(this.selection).getImageData(x0, y0, w, h).data : null;
+    const od = orig.data;
+    const md = mod.data;
+    const hard = Math.min(0.99, s.hardness);
+    const strength = g.tool === "dodge" || g.tool === "burn" ? s.strength : 1;
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const dist = Math.hypot(x0 + xx - x, y0 + yy - y) / radius;
+        if (dist >= 1) continue;
+        let wgt = (dist <= hard ? 1 : 1 - (dist - hard) / (1 - hard)) * strength;
+        const i = (yy * w + xx) * 4;
+        if (sel) wgt *= sel[i + 3] / 255;
+        if (wgt <= 0) continue;
+        for (let ch = 0; ch < 4; ch++) od[i + ch] = od[i + ch] + (md[i + ch] - od[i + ch]) * wgt;
+      }
+    }
+    tc.putImageData(orig, x0, y0);
+  }
+
+  // ---------- remplissage, dégradé, texte ----------
+
+  private bucketFill(target: Target, x: number, y: number, s: ToolSettings) {
+    const sx = Math.floor(x);
+    const sy = Math.floor(y);
+    if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) return;
+    const source = s.sampleAll && !target.isMask ? this.flatten() : target.canvas;
+    const mask = floodMask(ctx2d(source).getImageData(0, 0, this.width, this.height), sx, sy, s.tolerance, s.contiguous);
+    const buf = makeCanvas(this.width, this.height);
+    const b = ctx2d(buf);
+    b.drawImage(mask, 0, 0);
+    b.globalCompositeOperation = "source-in";
+    b.fillStyle = s.color;
+    b.fillRect(0, 0, this.width, this.height);
+    this.applyBuffer(target, buf, s.opacity, false, s.color, target.canvas);
+    this.commitPixels(target.node, "Remplissage");
+  }
+
+  private drawGradient(buf: HTMLCanvasElement, x0: number, y0: number, x1: number, y1: number, s: ToolSettings) {
+    const c = ctx2d(buf);
+    c.clearRect(0, 0, this.width, this.height);
+    const grad =
+      s.gradientType === "radial"
+        ? c.createRadialGradient(x0, y0, 0, x0, y0, Math.max(1, Math.hypot(x1 - x0, y1 - y0)))
+        : c.createLinearGradient(x0, y0, x1, y1);
+    const [r, g, b] = hexToRgb(s.color);
+    grad.addColorStop(0, s.color);
+    grad.addColorStop(1, s.gradientToTransparent ? `rgba(${r},${g},${b},0)` : s.color2);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, this.width, this.height);
+  }
+
   private drawText(x: number, y: number, s: ToolSettings) {
     const text = s.text.trim();
-    if (!text) return;
-    const layer = this.createLayer(`Texte : ${text.slice(0, 20)}`);
-    const c = ctx2d(layer.canvas);
+    if (!text) return this.fail("Texte : écris d'abord ton texte dans les options de l'outil.");
+    const n = this.makeNode("layer", `Texte : ${text.slice(0, 20)}`);
+    const c = ctx2d(n.canvas);
     c.fillStyle = s.color;
     c.globalAlpha = s.opacity;
     c.font = `${s.bold ? "bold " : ""}${s.fontSize}px "${s.font}"`;
     c.textBaseline = "top";
     text.split("\n").forEach((line, i) => c.fillText(line, x, y + i * s.fontSize * 1.2));
-    const index = this.layers.findIndex((l) => l.id === this.activeId);
-    this.layers.splice(index + 1, 0, layer);
-    this.activeId = layer.id;
-    this.commitPixels(layer, "Texte");
+    this.insertAboveActive(n);
+    this.commitPixels(n, "Texte");
   }
+
+  private magicWand(x: number, y: number, s: ToolSettings, m: Modifiers) {
+    const sx = Math.floor(x);
+    const sy = Math.floor(y);
+    if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) return;
+    const n = this.active;
+    const source = s.sampleAll || !n || n.type !== "layer" ? this.flatten() : n.canvas;
+    const mask = floodMask(ctx2d(source).getImageData(0, 0, this.width, this.height), sx, sy, s.tolerance, s.contiguous);
+    this.combineSelection(mask, this.selectionModeFrom(s, m), s.feather, "Baguette magique");
+  }
+
+  // ---------- polygone et lasso polygonal ----------
+
+  private addPolyPoint(x: number, y: number): "added" | "close" {
+    if (this.overlay?.kind !== "poly") this.overlay = { kind: "poly", points: [], cursor: null };
+    const pts = this.overlay.points;
+    if (pts.length >= 3 && Math.hypot(pts[0].x - x, pts[0].y - y) < Math.max(4, this.width / 150)) return "close";
+    pts.push({ x, y });
+    this.emit();
+    return "added";
+  }
+
+  /** Termine le polygone ou le lasso polygonal (double-clic, Entrée, ou clic sur le premier point). */
+  finishPoly(tool: Tool, s: ToolSettings, m: Modifiers = {}) {
+    if (this.overlay?.kind !== "poly") return;
+    const pts = dedupe(this.overlay.points);
+    this.overlay = null;
+    if (pts.length < 3) return this.emit();
+    if (tool === "polyLasso") {
+      const mask = makeCanvas(this.width, this.height);
+      const c = ctx2d(mask);
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.moveTo(pts[0].x, pts[0].y);
+      pts.forEach((p) => c.lineTo(p.x, p.y));
+      c.closePath();
+      c.fill();
+      this.combineSelection(mask, this.selectionModeFrom(s, m), s.feather, "Lasso polygonal");
+      return;
+    }
+    const target = this.paintTarget();
+    if (!target) return this.emit();
+    const buf = makeCanvas(this.width, this.height);
+    const c = ctx2d(buf);
+    c.fillStyle = s.color;
+    c.strokeStyle = s.color;
+    c.lineWidth = s.size;
+    c.lineJoin = "round";
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    pts.forEach((p) => c.lineTo(p.x, p.y));
+    c.closePath();
+    if (s.fillShape) c.fill();
+    else c.stroke();
+    this.applyBuffer(target, buf, s.opacity, false, s.color, target.canvas);
+    this.commitPixels(target.node, "Polygone");
+  }
+
+  cancelOverlay() {
+    if (this.overlay?.kind === "poly") {
+      this.overlay = null;
+      this.emit();
+      return true;
+    }
+    return false;
+  }
+
+  popPolyPoint() {
+    if (this.overlay?.kind === "poly" && this.overlay.points.length) {
+      this.overlay.points.pop();
+      this.emit();
+    }
+  }
+
+  get polyInProgress() {
+    return this.overlay?.kind === "poly" && this.overlay.points.length > 0;
+  }
+
+  // ---------- plume (courbes de Bézier) ----------
+
+  private penDown(x: number, y: number) {
+    if (this.penClosed) {
+      this.penPath = [];
+      this.penClosed = false;
+    }
+    const first = this.penPath[0];
+    if (first && this.penPath.length >= 2 && Math.hypot(first.x - x, first.y - y) < Math.max(5, this.width / 150)) {
+      this.penClosed = true;
+      this.penDragIndex = null;
+      this.emit();
+      return;
+    }
+    this.penPath.push({ x, y, hx: 0, hy: 0 });
+    this.penDragIndex = this.penPath.length - 1;
+    this.emit();
+  }
+
+  private penDrag(x: number, y: number) {
+    const p = this.penPath[this.penDragIndex!];
+    if (!p) return;
+    p.hx = x - p.x;
+    p.hy = y - p.y;
+    this.emit();
+  }
+
+  private tracePen(c: CanvasRenderingContext2D) {
+    const pts = this.penPath;
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    const seg = (a: PenPoint, b: PenPoint) => c.bezierCurveTo(a.x + a.hx, a.y + a.hy, b.x - b.hx, b.y - b.hy, b.x, b.y);
+    for (let i = 1; i < pts.length; i++) seg(pts[i - 1], pts[i]);
+    if (this.penClosed) {
+      seg(pts[pts.length - 1], pts[0]);
+      c.closePath();
+    }
+  }
+
+  /** Chemin SVG du tracé de la plume (pour l'affichage). */
+  penSvgPath() {
+    const pts = this.penPath;
+    if (!pts.length) return "";
+    let d = `M${pts[0].x} ${pts[0].y}`;
+    const seg = (a: PenPoint, b: PenPoint) => ` C${a.x + a.hx} ${a.y + a.hy} ${b.x - b.hx} ${b.y - b.hy} ${b.x} ${b.y}`;
+    for (let i = 1; i < pts.length; i++) d += seg(pts[i - 1], pts[i]);
+    if (this.penClosed && pts.length > 1) d += seg(pts[pts.length - 1], pts[0]) + " Z";
+    return d;
+  }
+
+  penAction(action: "stroke" | "fill" | "select" | "clear", s: ToolSettings, m: Modifiers = {}) {
+    if (action === "clear" || this.penPath.length < 2) {
+      this.penPath = [];
+      this.penClosed = false;
+      this.emit();
+      return;
+    }
+    if (action === "select") {
+      const mask = makeCanvas(this.width, this.height);
+      const c = ctx2d(mask);
+      c.fillStyle = "#fff";
+      this.tracePen(c);
+      c.fill();
+      this.combineSelection(mask, this.selectionModeFrom(s, m), s.feather, "Tracé vers sélection");
+      return;
+    }
+    const target = this.paintTarget();
+    if (!target) return;
+    const buf = makeCanvas(this.width, this.height);
+    const c = ctx2d(buf);
+    c.fillStyle = s.color;
+    c.strokeStyle = s.color;
+    c.lineWidth = s.size;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    this.tracePen(c);
+    if (action === "fill") c.fill();
+    else c.stroke();
+    this.applyBuffer(target, buf, s.opacity, false, s.color, target.canvas);
+    this.commitPixels(target.node, action === "fill" ? "Remplir le tracé" : "Contour du tracé");
+  }
+}
+
+// ---------- utilitaires ----------
+
+function snap45(x0: number, y0: number, x1: number, y1: number): [number, number] {
+  const angle = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4);
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  return [x0 + Math.cos(angle) * d, y0 + Math.sin(angle) * d];
+}
+
+function square(x0: number, y0: number, x1: number, y1: number): [number, number] {
+  const m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+  return [x0 + Math.sign(x1 - x0 || 1) * m, y0 + Math.sign(y1 - y0 || 1) * m];
+}
+
+function dedupe(pts: { x: number; y: number }[]) {
+  return pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 0.5);
+}
+
+const LABELS: Partial<Record<Tool, string>> = {
+  brush: "Pinceau",
+  pencil: "Crayon",
+  airbrush: "Aérographe",
+  eraser: "Gomme",
+  gradient: "Dégradé",
+  line: "Ligne",
+  rect: "Rectangle",
+  ellipse: "Ellipse",
+  stamp: "Tampon",
+  blur: "Flou",
+  sharpen: "Netteté",
+  dodge: "Densité −",
+  burn: "Densité +",
+  clone: "Clone",
+  selRect: "Sélection rectangulaire",
+  selEllipse: "Sélection elliptique",
+  lasso: "Lasso",
+};
+
+function labelFor(tool: Tool) {
+  return LABELS[tool] ?? tool;
+}
+
+interface ProjectNode {
+  id: string;
+  type: "layer" | "group";
+  parentId: string | null;
+  name: string;
+  visible: boolean;
+  opacity: number;
+  blend: BlendMode;
+  locked: boolean;
+  lockAlpha: boolean;
+  clip: boolean;
+  collapsed: boolean;
+  effects: LayerEffects;
+  maskEnabled: boolean;
+  png: string | null;
+  mask: string | null;
 }
 
 export interface ProjectFile {
@@ -789,7 +2041,7 @@ export interface ProjectFile {
   height: number;
   texturePath: string | null;
   activeIndex: number;
-  layers: { name: string; visible: boolean; opacity: number; blend: BlendMode; png: string }[];
+  nodes: ProjectNode[];
 }
 
 export function isNeutral(a: Adjustments) {

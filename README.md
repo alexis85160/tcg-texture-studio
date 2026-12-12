@@ -3,7 +3,7 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.2.0)
+## Ce que fait la version actuelle (0.3.0)
 
 **Fondation (Phase 1)**
 
@@ -19,7 +19,16 @@
 - Sauvegardes (backups) de chaque fichier écrasé, avec une fenêtre pour les retrouver et les restaurer.
 - Annuler et rétablir sans limite de nombre d'étapes, historique cliquable.
 
-**Éditeur 2D et mod**
+**Éditeur 2D (Phase 2)**
+
+- 25 outils : déplacer, sélections (rectangle, ellipse, lasso, lasso polygonal, baguette magique),
+  pinceau, crayon, aérographe, gomme, remplissage, dégradé, texte, ligne, rectangle, ellipse,
+  polygone, plume, tampon, clone, flou, netteté, densité −, densité +, pipette.
+- Calques en groupes, verrous, masques, masques d'écrêtage, effets (ombre, contour, lueur),
+  24 modes de fusion.
+- Sélections combinables (Maj ajoute, Alt retire, Maj+Alt croise), contour progressif, inversion.
+
+**Mod**
 
 - Trouve le dossier `BepInEx\plugins\TextureReplacer` du jeu (détection Steam ou choix manuel).
 - Liste toutes les textures PNG de `objects_textures` avec aperçus, recherche et filtre par dossier.
@@ -34,7 +43,15 @@
 
 | Touche | Action |
 | --- | --- |
-| B / E / G / I / U / T / V | Pinceau, gomme, remplissage, pipette, rectangle, texte, déplacer |
+| V M Q F Z W | Déplacer, sélection rectangle, ellipse, lasso, lasso polygonal, baguette magique |
+| B N A E G D | Pinceau, crayon, aérographe, gomme, remplissage, dégradé |
+| T L U O Y P | Texte, ligne, rectangle, ellipse, polygone, plume |
+| S C R H J K I | Tampon, clone, flou, netteté, densité −, densité +, pipette |
+| X | Échanger couleur principale et secondaire |
+| Ctrl+A / Ctrl+D / Ctrl+Maj+I | Tout sélectionner / désélectionner / intervertir |
+| Ctrl+C / X / V / J | Copier / couper / coller / calque par copier |
+| Ctrl+G / Ctrl+E | Grouper / fusionner vers le bas |
+| Suppr / Échap / Entrée | Effacer la sélection / désélectionner / terminer un polygone ou un tracé |
 | [ et ] | Taille du pinceau |
 | Alt + clic | Pipette depuis n'importe quel outil |
 | Espace + glisser, molette | Déplacer et zoomer la vue |

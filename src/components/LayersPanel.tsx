@@ -1,18 +1,27 @@
 import { useState } from "react";
-import type { BlendMode, EditorDocument } from "../lib/editor";
+import type { BlendMode, DocNode, EditorDocument, LayerEffects } from "../lib/editor";
 
 const BLENDS: [BlendMode, string][] = [
   ["source-over", "Normal"],
-  ["multiply", "Produit"],
-  ["screen", "Superposition claire"],
-  ["overlay", "Incrustation"],
   ["darken", "Obscurcir"],
-  ["lighten", "Éclaircir"],
-  ["color-dodge", "Densité couleur −"],
+  ["multiply", "Produit"],
   ["color-burn", "Densité couleur +"],
-  ["hard-light", "Lumière crue"],
+  ["linear-burn", "Densité linéaire +"],
+  ["lighten", "Éclaircir"],
+  ["screen", "Superposition"],
+  ["color-dodge", "Densité couleur −"],
+  ["lighter", "Densité linéaire − (Ajout)"],
+  ["overlay", "Incrustation"],
   ["soft-light", "Lumière tamisée"],
+  ["hard-light", "Lumière crue"],
+  ["vivid-light", "Lumière vive"],
+  ["linear-light", "Lumière linéaire"],
+  ["pin-light", "Lumière ponctuelle"],
+  ["hard-mix", "Mélange maximal"],
   ["difference", "Différence"],
+  ["exclusion", "Exclusion"],
+  ["subtract", "Soustraction"],
+  ["divide", "Division"],
   ["hue", "Teinte"],
   ["saturation", "Saturation"],
   ["color", "Couleur"],
@@ -21,32 +30,27 @@ const BLENDS: [BlendMode, string][] = [
 
 export default function LayersPanel({ doc }: { doc: EditorDocument }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [fxOpen, setFxOpen] = useState(false);
   const active = doc.active;
-  // Affichage du calque du haut en premier, comme dans les logiciels de dessin.
-  const ordered = [...doc.layers].reverse();
+  const list = doc.displayList();
 
   return (
     <section className="section">
-      <div className="section-head">
-        <h3>Calques</h3>
-        <div className="row gap-s">
-          <button className="icon" title="Nouveau calque" onClick={() => doc.addLayer()}>＋</button>
-          <button className="icon" title="Dupliquer" onClick={() => doc.duplicateLayer()}>⧉</button>
-          <button className="icon" title="Monter" onClick={() => doc.moveLayer(1)}>↑</button>
-          <button className="icon" title="Descendre" onClick={() => doc.moveLayer(-1)}>↓</button>
-          <button className="icon" title="Fusionner vers le bas" onClick={() => doc.mergeDown()}>⤓</button>
-          <button className="icon danger" title="Supprimer" onClick={() => doc.deleteLayer()} disabled={doc.layers.length <= 1}>
-            🗑
-          </button>
-        </div>
+      <div className="layer-toolbar">
+        <button className="icon" title="Nouveau calque" onClick={() => doc.addLayer()}>＋</button>
+        <button className="icon" title="Nouveau groupe (contenant le calque actif)" onClick={() => doc.addGroup()}>📁</button>
+        <button className="icon" title="Dupliquer" onClick={() => doc.duplicateNode()}>⧉</button>
+        <button className="icon" title="Monter" onClick={() => doc.moveNode(1)}>↑</button>
+        <button className="icon" title="Descendre" onClick={() => doc.moveNode(-1)}>↓</button>
+        <button className="icon" title="Mettre dans le groupe voisin" onClick={() => doc.moveIntoGroup()}>⇥</button>
+        <button className="icon" title="Sortir du groupe" disabled={!active?.parentId} onClick={() => doc.moveOutOfGroup()}>⇤</button>
+        <button className="icon" title={active?.type === "group" ? "Aplatir le groupe" : "Fusionner vers le bas"} onClick={() => doc.mergeDown()}>⤓</button>
+        <button className="icon danger" title="Supprimer" onClick={() => doc.deleteNode()}>🗑</button>
       </div>
 
       {active && (
         <div className="layer-props">
-          <select
-            value={active.blend}
-            onChange={(e) => doc.updateLayer(active.id, { blend: e.target.value as BlendMode }, "Mode de fusion")}
-          >
+          <select value={active.blend} onChange={(e) => doc.updateNode(active.id, { blend: e.target.value as BlendMode }, "Mode de fusion")}>
             {BLENDS.map(([v, label]) => (
               <option key={v} value={v}>
                 {label}
@@ -60,40 +64,113 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
               min={0}
               max={100}
               value={Math.round(active.opacity * 100)}
-              onChange={(e) => doc.previewLayer(active.id, { opacity: Number(e.target.value) / 100 })}
-              onPointerUp={(e) =>
-                doc.updateLayer(active.id, { opacity: Number((e.target as HTMLInputElement).value) / 100 }, "Opacité du calque")
-              }
+              onChange={(e) => doc.previewNode(active.id, { opacity: Number(e.target.value) / 100 })}
+              onPointerUp={(e) => doc.updateNode(active.id, { opacity: Number((e.target as HTMLInputElement).value) / 100 }, "Opacité du calque")}
             />
           </label>
+          <div className="row gap-s wrap">
+            <button
+              className={`chip ${active.locked ? "on" : ""}`}
+              title="Verrouiller tout"
+              onClick={() => doc.updateNode(active.id, { locked: !active.locked }, active.locked ? "Déverrouiller" : "Verrouiller")}
+            >
+              🔒 Verrou
+            </button>
+            <button
+              className={`chip ${active.lockAlpha ? "on" : ""}`}
+              title="Verrouiller la transparence : on ne peint que sur les pixels existants"
+              disabled={active.type === "group"}
+              onClick={() => doc.updateNode(active.id, { lockAlpha: !active.lockAlpha }, "Verrou de transparence")}
+            >
+              ▦ Transparence
+            </button>
+            <button className={`chip ${active.clip ? "on" : ""}`} title="Masque d'écrêtage sur le calque du dessous" onClick={() => doc.toggleClip()}>
+              ↳ Écrêtage
+            </button>
+            <button className={`chip ${fxOpen ? "on" : ""}`} title="Effets : ombre, contour, lueur" onClick={() => setFxOpen(!fxOpen)}>
+              fx Effets
+            </button>
+          </div>
+          <div className="row gap-s wrap">
+            {!active.mask ? (
+              <>
+                <button className="chip" onClick={() => doc.addMask(false)}>◐ Ajouter un masque</button>
+                {doc.selection && <button className="chip" onClick={() => doc.addMask(true)}>◐ Masque depuis la sélection</button>}
+              </>
+            ) : (
+              <>
+                <button className={`chip ${doc.editingMask ? "on" : ""}`} onClick={() => doc.setEditingMask(!doc.editingMask)}>
+                  {doc.editingMask ? "✎ Édition du masque" : "✎ Éditer le masque"}
+                </button>
+                <button
+                  className="chip"
+                  onClick={() => doc.updateNode(active.id, { maskEnabled: !active.maskEnabled }, active.maskEnabled ? "Désactiver le masque" : "Activer le masque")}
+                >
+                  {active.maskEnabled ? "Désactiver" : "Activer"}
+                </button>
+                {active.type === "layer" && <button className="chip" onClick={() => doc.deleteMask(true)}>Appliquer</button>}
+                <button className="chip danger" onClick={() => doc.deleteMask(false)}>Supprimer le masque</button>
+              </>
+            )}
+          </div>
+          {fxOpen && <EffectsEditor node={active} doc={doc} />}
         </div>
       )}
 
       <ul className="layers">
-        {ordered.map((layer) => (
+        {list.map((n) => (
           <li
-            key={layer.id}
-            className={layer.id === doc.activeId ? "active" : ""}
-            onClick={() => doc.setActive(layer.id)}
-            onDoubleClick={() => setRenaming(layer.id)}
+            key={n.id}
+            className={`${n.id === doc.activeId ? "active" : ""} ${n.clip ? "clipped" : ""}`}
+            style={{ paddingLeft: 4 + doc.depth(n) * 16 }}
+            onClick={() => doc.setActive(n.id)}
+            onDoubleClick={() => setRenaming(n.id)}
           >
             <button
               className="icon eye"
-              title={layer.visible ? "Masquer" : "Afficher"}
+              title={n.visible ? "Masquer" : "Afficher"}
               onClick={(e) => {
                 e.stopPropagation();
-                doc.updateLayer(layer.id, { visible: !layer.visible }, layer.visible ? "Masquer le calque" : "Afficher le calque");
+                doc.updateNode(n.id, { visible: !n.visible }, n.visible ? "Masquer" : "Afficher");
               }}
             >
-              {layer.visible ? "👁" : "◌"}
+              {n.visible ? "👁" : "◌"}
             </button>
-            <LayerThumb canvas={layer.canvas} version={layer.version} />
-            {renaming === layer.id ? (
+            {n.type === "group" ? (
+              <button
+                className="icon eye"
+                title={n.collapsed ? "Déplier" : "Replier"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  doc.previewNode(n.id, { collapsed: !n.collapsed });
+                }}
+              >
+                {n.collapsed ? "▸" : "▾"}
+              </button>
+            ) : (
+              n.clip && <span className="clip-arrow">↳</span>
+            )}
+            {n.type === "group" ? <span className="group-icon">📁</span> : <Thumb canvas={n.canvas} version={n.version} />}
+            {n.mask && (
+              <span
+                className={`mask-thumb-wrap ${doc.editingMask && n.id === doc.activeId ? "editing" : ""} ${n.maskEnabled ? "" : "disabled"}`}
+                title="Cliquer pour éditer le masque"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  doc.setActive(n.id);
+                  doc.setEditingMask(true);
+                }}
+              >
+                <Thumb canvas={n.mask} version={n.maskVersion} mask />
+              </span>
+            )}
+            {renaming === n.id ? (
               <input
                 autoFocus
-                defaultValue={layer.name}
+                defaultValue={n.name}
+                onClick={(e) => e.stopPropagation()}
                 onBlur={(e) => {
-                  doc.updateLayer(layer.id, { name: e.target.value || layer.name }, "Renommer le calque");
+                  doc.updateNode(n.id, { name: e.target.value || n.name }, "Renommer");
                   setRenaming(null);
                 }}
                 onKeyDown={(e) => {
@@ -102,8 +179,13 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
                 }}
               />
             ) : (
-              <span className="layer-name">{layer.name}</span>
+              <span className="layer-name">{n.name}</span>
             )}
+            <span className="layer-badges">
+              {n.locked && "🔒"}
+              {n.lockAlpha && "▦"}
+              {Object.values(n.effects).some((f) => f?.enabled) && "fx"}
+            </span>
           </li>
         ))}
       </ul>
@@ -111,13 +193,13 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
   );
 }
 
-function LayerThumb({ canvas, version }: { canvas: HTMLCanvasElement; version: ImageData }) {
+function Thumb({ canvas, version, mask }: { canvas: HTMLCanvasElement; version: ImageData | null; mask?: boolean }) {
   return (
     <canvas
-      className="layer-thumb checker"
+      className={`layer-thumb ${mask ? "mask-thumb" : "checker"}`}
       width={48}
       height={48}
-      data-v={version.width}
+      data-v={version ? 1 : 0}
       ref={(el) => {
         if (!el) return;
         const c = el.getContext("2d")!;
@@ -125,8 +207,95 @@ function LayerThumb({ canvas, version }: { canvas: HTMLCanvasElement; version: I
         const k = Math.min(48 / canvas.width, 48 / canvas.height);
         const w = canvas.width * k;
         const h = canvas.height * k;
-        c.drawImage(canvas, (48 - w) / 2, (48 - h) / 2, w, h);
+        if (mask) {
+          // Masque : blanc = visible, noir = caché.
+          c.fillStyle = "#000";
+          c.fillRect(0, 0, 48, 48);
+          const tmp = document.createElement("canvas");
+          tmp.width = 48;
+          tmp.height = 48;
+          const t = tmp.getContext("2d")!;
+          t.drawImage(canvas, (48 - w) / 2, (48 - h) / 2, w, h);
+          t.globalCompositeOperation = "source-in";
+          t.fillStyle = "#fff";
+          t.fillRect(0, 0, 48, 48);
+          c.drawImage(tmp, 0, 0);
+        } else {
+          c.drawImage(canvas, (48 - w) / 2, (48 - h) / 2, w, h);
+        }
       }}
     />
+  );
+}
+
+const DEFAULT_FX: Required<LayerEffects> = {
+  shadow: { enabled: false, color: "#000000", opacity: 0.6, dx: 6, dy: 6, blur: 8 },
+  stroke: { enabled: false, color: "#ffffff", size: 4, opacity: 1 },
+  glow: { enabled: false, color: "#ffd166", size: 12, opacity: 0.8 },
+};
+
+function EffectsEditor({ node, doc }: { node: DocNode; doc: EditorDocument }) {
+  const fx: Required<LayerEffects> = {
+    shadow: { ...DEFAULT_FX.shadow, ...node.effects.shadow },
+    stroke: { ...DEFAULT_FX.stroke, ...node.effects.stroke },
+    glow: { ...DEFAULT_FX.glow, ...node.effects.glow },
+  };
+  const set = <K extends keyof LayerEffects>(key: K, patch: Partial<Required<LayerEffects>[K]>, commit: boolean) =>
+    doc.setEffects(node.id, { ...fx, [key]: { ...fx[key], ...patch } }, commit);
+
+  const range = <K extends keyof LayerEffects>(key: K, field: string, label: string, min: number, max: number, scale = 1) => {
+    const value = (fx[key] as unknown as Record<string, number>)[field];
+    return (
+      <label className="slider">
+        <span>
+          {label} {Math.round(value * scale)}
+        </span>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={Math.round(value * scale)}
+          onChange={(e) => set(key, { [field]: Number(e.target.value) / scale } as never, false)}
+          onPointerUp={(e) => set(key, { [field]: Number((e.target as HTMLInputElement).value) / scale } as never, true)}
+        />
+      </label>
+    );
+  };
+
+  const head = <K extends keyof LayerEffects>(key: K, label: string) => (
+    <div className="fx-head">
+      <label className="check">
+        <input type="checkbox" checked={fx[key].enabled} onChange={(e) => set(key, { enabled: e.target.checked } as never, true)} /> {label}
+      </label>
+      <input type="color" value={fx[key].color} onChange={(e) => set(key, { color: e.target.value } as never, true)} />
+    </div>
+  );
+
+  return (
+    <div className="fx-editor">
+      {head("shadow", "Ombre portée")}
+      {fx.shadow.enabled && (
+        <>
+          {range("shadow", "opacity", "Opacité %", 0, 100, 100)}
+          {range("shadow", "dx", "Décalage X", -100, 100)}
+          {range("shadow", "dy", "Décalage Y", -100, 100)}
+          {range("shadow", "blur", "Flou", 0, 60)}
+        </>
+      )}
+      {head("stroke", "Contour")}
+      {fx.stroke.enabled && (
+        <>
+          {range("stroke", "size", "Épaisseur", 1, 40)}
+          {range("stroke", "opacity", "Opacité %", 0, 100, 100)}
+        </>
+      )}
+      {head("glow", "Lueur externe")}
+      {fx.glow.enabled && (
+        <>
+          {range("glow", "size", "Taille", 1, 80)}
+          {range("glow", "opacity", "Opacité %", 0, 100, 100)}
+        </>
+      )}
+    </div>
   );
 }

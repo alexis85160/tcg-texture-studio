@@ -1,31 +1,79 @@
 import type { Adjustments, EditorDocument, Tool, ToolSettings } from "../lib/editor";
 
-export const TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
-  { id: "brush", icon: "🖌", label: "Pinceau", key: "B" },
-  { id: "eraser", icon: "🩹", label: "Gomme", key: "E" },
-  { id: "fill", icon: "🪣", label: "Pot de peinture", key: "G" },
-  { id: "picker", icon: "💧", label: "Pipette", key: "I" },
-  { id: "rect", icon: "▭", label: "Rectangle", key: "U" },
-  { id: "text", icon: "T", label: "Texte", key: "T" },
-  { id: "move", icon: "✥", label: "Déplacer le calque", key: "V" },
+export interface ToolDef {
+  id: Tool;
+  icon: string;
+  label: string;
+  key: string;
+  group: "select" | "paint" | "shape" | "retouch" | "misc";
+}
+
+export const TOOLS: ToolDef[] = [
+  { id: "move", icon: "✥", label: "Déplacer", key: "V", group: "select" },
+  { id: "selRect", icon: "⬚", label: "Sélection rectangulaire", key: "M", group: "select" },
+  { id: "selEllipse", icon: "◌", label: "Sélection elliptique", key: "Q", group: "select" },
+  { id: "lasso", icon: "➰", label: "Lasso", key: "F", group: "select" },
+  { id: "polyLasso", icon: "⬠", label: "Lasso polygonal", key: "Z", group: "select" },
+  { id: "wand", icon: "🪄", label: "Baguette magique", key: "W", group: "select" },
+  { id: "brush", icon: "🖌", label: "Pinceau", key: "B", group: "paint" },
+  { id: "pencil", icon: "✏", label: "Crayon", key: "N", group: "paint" },
+  { id: "airbrush", icon: "💨", label: "Aérographe", key: "A", group: "paint" },
+  { id: "eraser", icon: "🩹", label: "Gomme", key: "E", group: "paint" },
+  { id: "fill", icon: "🪣", label: "Pot de peinture", key: "G", group: "paint" },
+  { id: "gradient", icon: "▤", label: "Dégradé", key: "D", group: "paint" },
+  { id: "text", icon: "T", label: "Texte", key: "T", group: "shape" },
+  { id: "line", icon: "╱", label: "Ligne", key: "L", group: "shape" },
+  { id: "rect", icon: "▭", label: "Rectangle", key: "U", group: "shape" },
+  { id: "ellipse", icon: "⬭", label: "Ellipse", key: "O", group: "shape" },
+  { id: "polygon", icon: "⬡", label: "Polygone", key: "Y", group: "shape" },
+  { id: "pen", icon: "✒", label: "Plume (courbes)", key: "P", group: "shape" },
+  { id: "stamp", icon: "⎔", label: "Tampon", key: "S", group: "retouch" },
+  { id: "clone", icon: "⧉", label: "Clone", key: "C", group: "retouch" },
+  { id: "blur", icon: "💧", label: "Flou", key: "R", group: "retouch" },
+  { id: "sharpen", icon: "△", label: "Netteté", key: "H", group: "retouch" },
+  { id: "dodge", icon: "☀", label: "Densité − (éclaircir)", key: "J", group: "retouch" },
+  { id: "burn", icon: "🔥", label: "Densité + (assombrir)", key: "K", group: "retouch" },
+  { id: "picker", icon: "🎯", label: "Pipette", key: "I", group: "misc" },
 ];
 
 const SWATCHES = ["#000000", "#ffffff", "#e63946", "#f4a261", "#ffd166", "#06d6a0", "#118ab2", "#7b2cbf", "#ff70a6", "#8d6e63"];
 const FONTS = ["Arial", "Segoe UI", "Impact", "Georgia", "Times New Roman", "Courier New", "Comic Sans MS", "Trebuchet MS", "Verdana"];
 
-export function Toolbar({ tool, setTool }: { tool: Tool; setTool: (t: Tool) => void }) {
+export function Toolbar({
+  tool,
+  setTool,
+  settings,
+  set,
+}: {
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  settings: ToolSettings;
+  set: (patch: Partial<ToolSettings>) => void;
+}) {
+  const groups = ["select", "paint", "shape", "retouch", "misc"] as const;
   return (
     <nav className="toolbar">
-      {TOOLS.map((t) => (
-        <button
-          key={t.id}
-          className={`tool ${tool === t.id ? "active" : ""}`}
-          title={`${t.label} (${t.key})`}
-          onClick={() => setTool(t.id)}
-        >
-          {t.icon}
-        </button>
+      {groups.map((g) => (
+        <div key={g} className="tool-group">
+          {TOOLS.filter((t) => t.group === g).map((t) => (
+            <button
+              key={t.id}
+              className={`tool ${tool === t.id ? "active" : ""}`}
+              title={`${t.label} (${t.key})`}
+              onClick={() => setTool(t.id)}
+            >
+              {t.icon}
+            </button>
+          ))}
+        </div>
       ))}
+      <div className="color-pair" title="Couleur principale et secondaire (X pour les échanger)">
+        <input type="color" className="c1" value={settings.color} onChange={(e) => set({ color: e.target.value })} />
+        <input type="color" className="c2" value={settings.color2} onChange={(e) => set({ color2: e.target.value })} />
+        <button className="swap" title="Échanger (X)" onClick={() => set({ color: settings.color2, color2: settings.color })}>
+          ⇄
+        </button>
+      </div>
     </nav>
   );
 }
@@ -34,18 +82,50 @@ interface OptionsProps {
   tool: Tool;
   settings: ToolSettings;
   set: (patch: Partial<ToolSettings>) => void;
+  doc: EditorDocument | null;
+  onLoadStamp: () => void;
 }
 
-export function ToolOptions({ tool, settings: s, set }: OptionsProps) {
-  const label = TOOLS.find((t) => t.id === tool)?.label;
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  unit = "",
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit?: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="slider">
+      <span>
+        {label} {value}
+        {unit}
+      </span>
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
+}
+
+const SIZED: Tool[] = ["brush", "pencil", "airbrush", "eraser", "line", "rect", "ellipse", "polygon", "pen", "clone", "blur", "sharpen", "dodge", "burn"];
+const HARD: Tool[] = ["brush", "eraser", "airbrush", "clone", "blur", "sharpen", "dodge", "burn"];
+const OPAQUE: Tool[] = ["brush", "pencil", "airbrush", "eraser", "fill", "gradient", "text", "line", "rect", "ellipse", "polygon", "pen", "stamp", "clone"];
+const SELECTION: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand", "pen"];
+const SHAPES: Tool[] = ["rect", "ellipse", "polygon"];
+
+export function ToolOptions({ tool, settings: s, set, doc, onLoadStamp }: OptionsProps) {
+  const pct = (v: number) => Math.round(v * 100);
   return (
     <section className="section">
-      <div className="section-head">
-        <h3>{label}</h3>
-      </div>
       <div className="color-row">
-        <input type="color" value={s.color} onChange={(e) => set({ color: e.target.value })} title="Couleur" />
+        <input type="color" value={s.color} onChange={(e) => set({ color: e.target.value })} title="Couleur principale" />
         <input className="hex" value={s.color} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && set({ color: e.target.value })} />
+        <input type="color" value={s.color2} onChange={(e) => set({ color2: e.target.value })} title="Couleur secondaire" />
       </div>
       <div className="swatches">
         {SWATCHES.map((c) => (
@@ -53,44 +133,103 @@ export function ToolOptions({ tool, settings: s, set }: OptionsProps) {
         ))}
       </div>
 
-      {(tool === "brush" || tool === "eraser" || tool === "rect") && (
-        <label className="slider">
-          <span>Taille {s.size} px</span>
-          <input type="range" min={1} max={400} value={s.size} onChange={(e) => set({ size: Number(e.target.value) })} />
-        </label>
+      {SIZED.includes(tool) && <Slider label="Taille" value={s.size} min={1} max={500} unit=" px" onChange={(v) => set({ size: v })} />}
+      {HARD.includes(tool) && <Slider label="Dureté" value={pct(s.hardness)} min={0} max={100} unit=" %" onChange={(v) => set({ hardness: v / 100 })} />}
+      {OPAQUE.includes(tool) && <Slider label="Opacité" value={pct(s.opacity)} min={1} max={100} unit=" %" onChange={(v) => set({ opacity: v / 100 })} />}
+      {tool === "airbrush" && <Slider label="Débit" value={pct(s.flow)} min={1} max={100} unit=" %" onChange={(v) => set({ flow: v / 100 })} />}
+      {(tool === "dodge" || tool === "burn" || tool === "blur" || tool === "sharpen") && (
+        <Slider label="Intensité" value={pct(s.strength)} min={1} max={100} unit=" %" onChange={(v) => set({ strength: v / 100 })} />
       )}
-      {(tool === "brush" || tool === "eraser") && (
-        <label className="slider">
-          <span>Dureté {Math.round(s.hardness * 100)} %</span>
-          <input type="range" min={0} max={100} value={Math.round(s.hardness * 100)} onChange={(e) => set({ hardness: Number(e.target.value) / 100 })} />
-        </label>
+
+      {(tool === "fill" || tool === "wand") && (
+        <>
+          <Slider label="Tolérance" value={s.tolerance} min={0} max={255} onChange={(v) => set({ tolerance: v })} />
+          <label className="check">
+            <input type="checkbox" checked={s.contiguous} onChange={(e) => set({ contiguous: e.target.checked })} /> Pixels contigus
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.sampleAll} onChange={(e) => set({ sampleAll: e.target.checked })} /> Échantillonner tous les calques
+          </label>
+        </>
       )}
-      {tool !== "picker" && tool !== "move" && (
-        <label className="slider">
-          <span>Opacité {Math.round(s.opacity * 100)} %</span>
-          <input type="range" min={1} max={100} value={Math.round(s.opacity * 100)} onChange={(e) => set({ opacity: Number(e.target.value) / 100 })} />
-        </label>
-      )}
-      {tool === "fill" && (
-        <label className="slider">
-          <span>Tolérance {s.tolerance}</span>
-          <input type="range" min={0} max={255} value={s.tolerance} onChange={(e) => set({ tolerance: Number(e.target.value) })} />
-        </label>
-      )}
-      {tool === "rect" && (
+
+      {SHAPES.includes(tool) && (
         <label className="check">
-          <input type="checkbox" checked={s.fillShape} onChange={(e) => set({ fillShape: e.target.checked })} /> Rectangle plein
-          <span className="muted small"> (Maj pour un carré)</span>
+          <input type="checkbox" checked={s.fillShape} onChange={(e) => set({ fillShape: e.target.checked })} /> Forme pleine
+          {tool !== "polygon" && <span className="muted small"> (Maj : proportions égales)</span>}
         </label>
       )}
+      {tool === "polygon" && <p className="muted small">Clique pour poser les sommets. Double-clic, Entrée ou clic sur le premier point pour terminer. Échap annule.</p>}
+
+      {tool === "gradient" && (
+        <>
+          <div className="row gap-s">
+            <button className={s.gradientType === "linear" ? "active-btn" : ""} onClick={() => set({ gradientType: "linear" })}>Linéaire</button>
+            <button className={s.gradientType === "radial" ? "active-btn" : ""} onClick={() => set({ gradientType: "radial" })}>Radial</button>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={s.gradientToTransparent} onChange={(e) => set({ gradientToTransparent: e.target.checked })} /> Vers
+            transparent (sinon vers la couleur secondaire)
+          </label>
+          <p className="muted small">Glisse sur l'image pour tracer le dégradé. Maj : angle par pas de 45°.</p>
+        </>
+      )}
+
+      {SELECTION.includes(tool) && (
+        <>
+          <div className="seg">
+            {(
+              [
+                ["replace", "Nouvelle"],
+                ["add", "Ajouter"],
+                ["subtract", "Soustraire"],
+                ["intersect", "Intersection"],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} className={s.selectionMode === v ? "active-btn" : ""} onClick={() => set({ selectionMode: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <Slider label="Contour progressif" value={s.feather} min={0} max={100} unit=" px" onChange={(v) => set({ feather: v })} />
+          <p className="muted small">Maj : ajouter · Alt : soustraire · Maj+Alt : intersection.</p>
+        </>
+      )}
+      {tool === "polyLasso" && <p className="muted small">Clique pour poser les points, double-clic ou Entrée pour fermer.</p>}
+
+      {tool === "pen" && doc && (
+        <>
+          <p className="muted small">Clique pour poser un point, clique-glisse pour une courbe. Clique sur le premier point pour fermer le tracé.</p>
+          <div className="btn-grid">
+            <button disabled={doc.penPath.length < 2} onClick={() => doc.penAction("stroke", s)}>Tracer le contour</button>
+            <button disabled={doc.penPath.length < 2} onClick={() => doc.penAction("fill", s)}>Remplir</button>
+            <button disabled={doc.penPath.length < 2} onClick={() => doc.penAction("select", s)}>En sélection</button>
+            <button disabled={!doc.penPath.length} onClick={() => doc.penAction("clear", s)}>Effacer le tracé</button>
+          </div>
+        </>
+      )}
+
+      {tool === "stamp" && (
+        <>
+          <Slider label="Échelle" value={s.stampScale} min={5} max={400} unit=" %" onChange={(v) => set({ stampScale: v })} />
+          <div className="row gap-s">
+            <button onClick={onLoadStamp}>Choisir une image…</button>
+            <button disabled={!doc} onClick={() => doc?.stampFromSelection()} title="Utilise la sélection (ou le calque) actuelle comme tampon">
+              Depuis la sélection
+            </button>
+          </div>
+          {doc?.stampImage ? <p className="muted small">Tampon prêt ({Math.round(doc.stampImage.width)} × {Math.round(doc.stampImage.height)} px). Clique ou glisse pour tamponner.</p> : <p className="muted small">Aucune image de tampon.</p>}
+        </>
+      )}
+      {tool === "clone" && (
+        <p className="muted small">
+          {doc?.cloneSource ? "Source définie. Peins pour copier. Alt + clic pour changer de source." : "Alt + clic sur la zone à copier, puis peins ailleurs."}
+        </p>
+      )}
+
       {tool === "text" && (
         <>
-          <textarea
-            rows={3}
-            placeholder="Écris ton texte puis clique sur l'image pour le poser"
-            value={s.text}
-            onChange={(e) => set({ text: e.target.value })}
-          />
+          <textarea rows={3} placeholder="Écris ton texte puis clique sur l'image pour le poser" value={s.text} onChange={(e) => set({ text: e.target.value })} />
           <div className="row gap-s">
             <select value={s.font} onChange={(e) => set({ font: e.target.value })}>
               {FONTS.map((f) => (
@@ -99,22 +238,16 @@ export function ToolOptions({ tool, settings: s, set }: OptionsProps) {
                 </option>
               ))}
             </select>
-            <input
-              type="number"
-              min={6}
-              max={600}
-              value={s.fontSize}
-              onChange={(e) => set({ fontSize: Number(e.target.value) || 12 })}
-              style={{ width: 70 }}
-            />
+            <input type="number" min={6} max={600} value={s.fontSize} onChange={(e) => set({ fontSize: Number(e.target.value) || 12 })} style={{ width: 70 }} />
             <button className={`icon ${s.bold ? "active" : ""}`} onClick={() => set({ bold: !s.bold })} title="Gras">
               <b>G</b>
             </button>
           </div>
         </>
       )}
-      {tool === "picker" && <p className="muted small">Clique sur l'image pour prendre une couleur. Astuce : Alt + clic marche avec tous les outils.</p>}
-      {tool === "move" && <p className="muted small">Fais glisser pour déplacer le contenu du calque actif.</p>}
+      {tool === "picker" && <p className="muted small">Clique sur l'image pour prendre une couleur. Alt + clic marche avec la plupart des outils.</p>}
+      {tool === "move" && <p className="muted small">Glisse pour déplacer le calque actif, ou seulement la sélection s'il y en a une.</p>}
+      {doc?.editingMask && <p className="mask-hint small">Tu peins sur le masque : blanc révèle, noir cache.</p>}
     </section>
   );
 }

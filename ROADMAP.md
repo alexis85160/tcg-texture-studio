@@ -2,7 +2,7 @@
 
 Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou un service externe
 
-## Phase 1 : fondation 🔨
+## Phase 1 : fondation ✅
 
 | Élément | État |
 | --- | --- |
@@ -14,11 +14,11 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 | Historique, backups | ✅ |
 | Undo et redo illimités | ✅ |
 
-## Phase 2 : éditeur 2D ⏳
+## Phase 2 : éditeur 2D ✅
 
-- Outils : pinceau ✅, gomme ✅, remplissage ✅, texte ✅, rectangle ✅, aérographe, crayon, dégradé, ligne, ellipse, polygone, plume, tampon, flou, netteté, densité − (dodge), densité + (burn), clone.
-- Calques : opacité ✅, modes de fusion ✅ (15 modes du navigateur, les plus courants de Photoshop), dossiers et groupes, verrouillage, masques, masques d'écrêtage, effets (ombre, contour, lueur).
-- Sélections : rectangle, ellipse, lasso, lasso polygonal, baguette magique, inversion, contour progressif. La sélection par IA arrive en Phase 6.
+- Outils : pinceau, crayon, aérographe, gomme, remplissage, dégradé (linéaire, radial), texte, ligne, rectangle, ellipse, polygone, plume (courbes de Bézier), tampon, flou, netteté, densité − (dodge), densité + (burn), clone. ✅
+- Calques : groupes (dossiers imbriqués), verrouillage total et de transparence, opacité, 24 modes de fusion type Photoshop, masques de fusion, masques d'écrêtage, effets (ombre portée, contour, lueur externe). ✅
+- Sélections : rectangle, ellipse, lasso, lasso polygonal, baguette magique, ajout, soustraction, intersection, inversion, contour progressif, copier, couper, coller, calque par copier. ✅ La sélection par IA arrive en Phase 6.
 
 ## Phase 3 : 3D ⏳
 

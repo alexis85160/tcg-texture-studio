@@ -52,15 +52,25 @@ const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "svg"];
 
 const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   color: "#e63946",
+  color2: "#ffffff",
   size: 24,
   opacity: 1,
   hardness: 0.8,
+  flow: 0.5,
+  strength: 0.5,
   tolerance: 32,
+  contiguous: true,
+  sampleAll: false,
   text: "",
   font: "Arial",
   fontSize: 64,
   bold: true,
   fillShape: true,
+  gradientType: "linear",
+  gradientToTransparent: false,
+  feather: 0,
+  selectionMode: "replace",
+  stampScale: 100,
 };
 
 interface Toast {
@@ -116,6 +126,7 @@ export default function App() {
   const [autosaveDir, setAutosaveDir] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(recentProjects);
   const importRef = useRef<HTMLInputElement>(null);
+  const stampRef = useRef<HTMLInputElement>(null);
 
   const dock = useDockLayout(PANEL_IDS);
 
@@ -493,8 +504,11 @@ export default function App() {
       importFiles(e.dataTransfer.files);
     };
     const paste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length) importFiles(files);
+      else if (doc?.hasClipboard) doc.paste();
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", drop);
@@ -504,7 +518,16 @@ export default function App() {
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [importFiles]);
+  }, [importFiles, doc]);
+
+  // Messages du moteur (outil impossible sur ce calque, etc.) affichés en bulle.
+  useEffect(() => {
+    if (!doc) return;
+    return doc.subscribe(() => {
+      const m = doc.takeMessage();
+      if (m) notify(m, "error");
+    });
+  }, [doc, notify]);
 
   // ---------- thème ----------
 
@@ -529,11 +552,39 @@ export default function App() {
         else if (k === "s") save();
         else if (k === "n") setDialog("new");
         else if (k === "o") openFileDialog();
-        else if (k === "i") importRef.current?.click();
+        else if (k === "i" && !e.shiftKey) importRef.current?.click();
         else if (k === "0") setFitSignal((n) => n + 1);
         else if (k === ",") setDialog("settings");
         else if (k === "l" && e.shiftKey) toggleLightDark();
+        else if (k === "a") doc?.selectAll();
+        else if (k === "d") doc?.deselect();
+        else if (k === "i" && e.shiftKey) doc?.invertSelection();
+        else if (k === "j") doc?.layerFromSelection();
+        else if (k === "c") doc?.copy();
+        else if (k === "x") doc?.copy(true);
+        else if (k === "g") doc?.addGroup();
+        else if (k === "e") doc?.mergeDown();
+        else if (k === "backspace" || k === "delete") doc?.fillSelection(toolSettings.color2);
         else return;
+        e.preventDefault();
+        return;
+      }
+      if (doc && (k === "enter" || k === "escape" || k === "backspace" || k === "delete")) {
+        if (doc.polyInProgress && (tool === "polygon" || tool === "polyLasso")) {
+          if (k === "enter") doc.finishPoly(tool, toolSettings, { shift: e.shiftKey, alt: e.altKey });
+          else if (k === "escape") doc.cancelOverlay();
+          else doc.popPolyPoint();
+          e.preventDefault();
+          return;
+        }
+        if (tool === "pen" && doc.penPath.length) {
+          if (k === "enter") doc.penAction(e.ctrlKey ? "select" : "stroke", toolSettings);
+          else if (k === "escape") doc.penAction("clear", toolSettings);
+          e.preventDefault();
+          return;
+        }
+        if (k === "escape") doc.deselect();
+        else if (k === "delete" || k === "backspace") doc.clearLayer();
         e.preventDefault();
         return;
       }
@@ -541,11 +592,11 @@ export default function App() {
       if (toolHit) setTool(toolHit.id);
       else if (k === "[") setToolSetting({ size: Math.max(1, Math.round(toolSettings.size / 1.2)) });
       else if (k === "]") setToolSetting({ size: Math.min(400, Math.round(toolSettings.size * 1.2) + 1) });
-      else if (k === "x") setToolSetting({ color: toolSettings.color === "#ffffff" ? "#000000" : "#ffffff" });
+      else if (k === "x") setToolSetting({ color: toolSettings.color2, color2: toolSettings.color });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doc, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark]);
+  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark]);
 
   // ---------- panneaux du dock ----------
 
@@ -566,7 +617,7 @@ export default function App() {
         />
       ),
     },
-    tool: { id: "tool", title: "Outil", render: () => <ToolOptions tool={tool} settings={toolSettings} set={setToolSetting} /> },
+    tool: { id: "tool", title: "Outil", render: () => <ToolOptions tool={tool} settings={toolSettings} set={setToolSetting} doc={doc} onLoadStamp={() => stampRef.current?.click()} /> },
     layers: { id: "layers", title: "Calques", render: () => needDoc(doc && <LayersPanel doc={doc} />) },
     colors: { id: "colors", title: "Couleurs du calque", render: () => needDoc(doc && <AdjustPanel doc={doc} value={adjust} set={setAdjust} />) },
     history: { id: "history", title: "Historique", render: () => needDoc(doc && <HistoryPanel doc={doc} />) },
@@ -605,8 +656,8 @@ export default function App() {
         { label: "Annuler", shortcut: "Ctrl+Z", onClick: () => doc?.undo(), disabled: !doc?.canUndo },
         { label: "Rétablir", shortcut: "Ctrl+Y", onClick: () => doc?.redo(), disabled: !doc?.canRedo },
         { separator: true },
-        { label: "Miroir horizontal", onClick: () => doc?.flip("h", true), disabled: !doc },
-        { label: "Miroir vertical", onClick: () => doc?.flip("v", true), disabled: !doc },
+        { label: "Miroir horizontal", onClick: () => doc?.flip("h"), disabled: !doc },
+        { label: "Miroir vertical", onClick: () => doc?.flip("v"), disabled: !doc },
         { label: "Taille de l'image…", onClick: () => setDialog("resize"), disabled: !doc },
         { label: "Effacer le calque", onClick: () => doc?.clearLayer(), disabled: !doc },
       ],
@@ -632,6 +683,44 @@ export default function App() {
           })),
         },
         { label: "Basculer clair / sombre", shortcut: "Ctrl+Maj+L", onClick: toggleLightDark },
+      ],
+    },
+    {
+      label: "Sélection",
+      items: [
+        { label: "Tout sélectionner", shortcut: "Ctrl+A", onClick: () => doc?.selectAll(), disabled: !doc },
+        { label: "Désélectionner", shortcut: "Ctrl+D", onClick: () => doc?.deselect(), disabled: !doc?.selection },
+        { label: "Intervertir", shortcut: "Ctrl+Maj+I", onClick: () => doc?.invertSelection(), disabled: !doc },
+        { label: "Sélectionner les pixels du calque", onClick: () => doc?.selectLayerPixels(), disabled: !doc },
+        { separator: true },
+        ...[2, 5, 10, 25].map((r) => ({
+          label: `Contour progressif ${r} px`,
+          onClick: () => doc?.featherSelection(r),
+          disabled: !doc?.selection,
+        })),
+        { separator: true },
+        { label: "Copier", shortcut: "Ctrl+C", onClick: () => doc?.copy(), disabled: !doc },
+        { label: "Couper", shortcut: "Ctrl+X", onClick: () => doc?.copy(true), disabled: !doc },
+        { label: "Coller", shortcut: "Ctrl+V", onClick: () => doc?.paste(), disabled: !doc?.hasClipboard },
+        { label: "Calque par copier", shortcut: "Ctrl+J", onClick: () => doc?.layerFromSelection(), disabled: !doc },
+        { label: "Effacer", shortcut: "Suppr", onClick: () => doc?.clearLayer(), disabled: !doc },
+        { label: "Remplir avec la couleur secondaire", shortcut: "Ctrl+Suppr", onClick: () => doc?.fillSelection(toolSettings.color2), disabled: !doc },
+      ],
+    },
+    {
+      label: "Calque",
+      items: [
+        { label: "Nouveau calque", onClick: () => doc?.addLayer(), disabled: !doc },
+        { label: "Grouper", shortcut: "Ctrl+G", onClick: () => doc?.addGroup(), disabled: !doc },
+        { label: "Dissocier le groupe", onClick: () => doc?.ungroup(), disabled: doc?.active?.type !== "group" },
+        { label: "Dupliquer", onClick: () => doc?.duplicateNode(), disabled: !doc },
+        { label: "Fusionner vers le bas / aplatir le groupe", shortcut: "Ctrl+E", onClick: () => doc?.mergeDown(), disabled: !doc },
+        { separator: true },
+        { label: "Ajouter un masque", onClick: () => doc?.addMask(false), disabled: !doc || !!doc.active?.mask },
+        { label: "Masque depuis la sélection", onClick: () => doc?.addMask(true), disabled: !doc?.selection || !!doc.active?.mask },
+        { label: "Masque d'écrêtage", onClick: () => doc?.toggleClip(), disabled: !doc, checked: !!doc?.active?.clip },
+        { separator: true },
+        { label: "Supprimer", onClick: () => doc?.deleteNode(), disabled: !doc },
       ],
     },
     {
@@ -670,6 +759,23 @@ export default function App() {
           </button>
         </div>
         <input
+          ref={stampRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f || !doc) return;
+            try {
+              doc.stampImage = await createImageBitmap(f);
+              doc.emit();
+            } catch {
+              notify(`Image illisible : ${f.name}`, "error");
+            }
+          }}
+        />
+        <input
           ref={importRef}
           type="file"
           accept="image/*,.ttsu"
@@ -694,7 +800,7 @@ export default function App() {
           onResize={dock.setWidth}
         />
 
-        <Toolbar tool={tool} setTool={setTool} />
+        <Toolbar tool={tool} setTool={setTool} settings={toolSettings} set={setToolSetting} />
 
         <main className="workspace">
           {doc ? (
