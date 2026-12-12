@@ -976,6 +976,15 @@ export class EditorDocument {
     this.commitPixels(n, "Coller");
   }
 
+  /** Crée un calque dessiné par une fonction (gabarit UV, etc.). */
+  addLayerWith(name: string, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, label = "Nouveau calque") {
+    const n = this.makeNode("layer", name);
+    draw(ctx2d(n.canvas), this.width, this.height);
+    this.insertAboveActive(n);
+    this.commitPixels(n, label);
+    return n;
+  }
+
   /** Nouveau calque à partir de la sélection (Ctrl+J). */
   layerFromSelection() {
     const name = this.active?.name ?? "Calque";

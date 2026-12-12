@@ -26,6 +26,7 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Vues 2D, 3D et 2D + 3D côte à côte (F2, F3, F4), texture mise à jour en direct. ✅
 - Modèles intégrés : carte, booster, box, display, étagère, poster, table, mur. Import OBJ, GLB, GLTF, FBX, et liste des meshes OBJ du dossier `objects_meshes` du mod. ✅
 - Paint 3D : tous les outils de peinture (pinceau, crayon, aérographe, gomme, clone, tampon, flou, netteté, densité, remplissage, pipette) fonctionnent directement sur le modèle. ✅
+- Faces séparées : patron déplié pour les modèles intégrés, noms des faces sur l'image 2D, calque gabarit. ✅
 - UV : maillage UV et coutures affichés sur l'image 2D (Ctrl+U), coutures visibles sur le modèle, décalage, échelle et rotation des UV avec application dans le modèle, export OBJ. Repères 2D : centre, tiers, marges. ✅
 - ⚠️ Les modèles exacts du jeu ne sont pas fournis : il faut les extraire (AssetRipper), puis les importer en OBJ, GLB ou FBX.
 

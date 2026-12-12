@@ -3,7 +3,7 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.4.0)
+## Ce que fait la version actuelle (0.4.1)
 
 **Fondation (Phase 1)**
 
@@ -70,6 +70,9 @@
   GLTF et FBX, et meshes OBJ du dossier `objects_meshes` du mod.
 - Environnement HDR, soleil, ombres, grille, fil de fer, matériau réglable, capture PNG.
 - Bouton « Peindre » : les outils de peinture agissent directement sur le modèle (clic droit pour tourner).
+- Chaque face des modèles intégrés a sa propre zone dans la texture (patron déplié : face, dos,
+  côtés, dessus, dessous). Les noms des faces s'affichent sur l'image 2D, et le panneau UV crée un
+  calque gabarit coloré pour savoir où peindre.
 - Maillage UV et coutures sur l'image 2D (Ctrl+U), réglage des UV, export OBJ, repères 2D.
 
 ## Installer

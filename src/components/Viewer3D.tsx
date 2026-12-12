@@ -10,7 +10,7 @@ import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { joinPath, listFiles, readFile, writeTexture, type FileEntry } from "../lib/api";
 import type { EditorDocument, Tool, ToolSettings } from "../lib/editor";
-import { analyzeUv, BUILTIN_MODELS, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
+import { analyzeUv, BUILTIN_MODELS, drawUvTemplate, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
 
 export interface ViewerSettings {
   model: string;
@@ -491,6 +491,14 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     notify("UV du modèle modifiées. Exporte le modèle en OBJ pour l'utiliser dans le jeu.");
   };
 
+  const makeTemplate = () => {
+    const t = three.current;
+    if (!t?.model) return;
+    const layout = analyzeUv(t.model.object);
+    doc.addLayerWith(`Gabarit ${t.model.name}`, (ctx, w, h) => drawUvTemplate(ctx, w, h, layout, t.model!.flipY), "Gabarit UV");
+    notify("Calque gabarit ajouté : peins chaque face dans sa zone, puis masque ou supprime le gabarit.");
+  };
+
   const exportObj = async () => {
     const t = three.current!;
     if (!t.model) return;
@@ -634,6 +642,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
                 <button onClick={() => set({ uvOffsetX: 0, uvOffsetY: 0, uvScale: 1, uvRotation: 0 })}>Réinitialiser</button>
                 <button onClick={bakeUv}>Appliquer aux UV</button>
               </div>
+              <button onClick={makeTemplate} title="Ajoute un calque qui montre où se trouve chaque face dans l'image">Créer un calque gabarit des faces</button>
               <button onClick={exportObj}>Exporter le modèle en OBJ…</button>
               <p className="muted small">L'OBJ exporté peut être placé dans objects_meshes (nom de l'asset + « _Mesh »).</p>
             </>

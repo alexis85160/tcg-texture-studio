@@ -195,7 +195,20 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
   const src = doc.cloneSource;
   const W = doc.width;
   const H = doc.height;
-  const uvEdges = useMemo(() => (uv && guides?.uv ? uvPath(uv.layout.edges, W, H, uv.flipY) : ""), [uv, guides?.uv, W, H]);
+  const uvEdges = useMemo(() => {
+    if (!uv || !guides?.uv) return "";
+    // Modèles intégrés : on trace le contour de chaque face plutôt que tous les triangles.
+    if (uv.layout.faces.length) {
+      const fy = (v: number) => (uv.flipY ? 1 - v : v) * H;
+      return uv.layout.faces
+        .map((f) => {
+          const x0 = f.u0 * W, x1 = f.u1 * W, y0 = fy(f.v0), y1 = fy(f.v1);
+          return `M${x0} ${y0}L${x1} ${y0}L${x1} ${y1}L${x0} ${y1}Z`;
+        })
+        .join("");
+    }
+    return uvPath(uv.layout.edges, W, H, uv.flipY);
+  }, [uv, guides?.uv, W, H]);
   const uvSeams = useMemo(() => (uv && guides?.seams ? uvPath(uv.layout.seams, W, H, uv.flipY) : ""), [uv, guides?.seams, W, H]);
 
   return (
@@ -225,6 +238,20 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
         <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
           {uvEdges && <path className="uv-edges" d={uvEdges} />}
           {uvSeams && <path className="uv-seams" d={uvSeams} />}
+          {uv && guides?.uv &&
+            uv.layout.faces.map((f, i) => {
+              const fy = (v: number) => (uv.flipY ? 1 - v : v) * H;
+              const cx = ((f.u0 + f.u1) / 2) * W;
+              const cy = (fy(f.v0) + fy(f.v1)) / 2;
+              const screenW = (f.u1 - f.u0) * W * zoom;
+              const screenH = Math.abs(fy(f.v1) - fy(f.v0)) * zoom;
+              if (screenW < f.name.length * 6.5 + 6 || screenH < 14) return null;
+              return (
+                <text key={i} className="uv-label" x={cx} y={cy} fontSize={11 * sw}>
+                  {f.name}
+                </text>
+              );
+            })}
           {guides?.center && (
             <g className="guide">
               <line x1={W / 2} y1={0} x2={W / 2} y2={H} />

@@ -158,6 +158,8 @@ export default function App() {
       return next;
     });
   }, []);
+  // Recadre l'image 2D quand la place disponible change (2D, 3D, côte à côte).
+  useEffect(() => setFitSignal((n) => n + 1), [view.mode]);
   const toggleGuide = (k: keyof Guides) => setView({ guides: { ...view.guides, [k]: !view.guides[k] } });
   const [uvLayout, setUvLayout] = useState<{ layout: UvLayout; flipY: boolean } | null>(null);
   const onUvLayout = useCallback((layout: UvLayout | null, flipY: boolean) => setUvLayout(layout ? { layout, flipY } : null), []);

@@ -1369,3 +1369,14 @@ input[type="color"] {
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+.overlay .uv-label {
+  fill: #fff;
+  stroke: #000;
+  stroke-width: 3px;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-weight: 600;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}

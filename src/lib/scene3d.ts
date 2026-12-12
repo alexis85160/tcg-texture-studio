@@ -32,73 +32,181 @@ export const BUILTIN_MODELS: { id: string; name: string }[] = [
   { id: "wall", name: "Mur" },
 ];
 
-function boxAt(w: number, h: number, d: number, x = 0, y = 0, z = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(x, y, z);
-  return g;
+/** Zone d'une face dans la texture (UV de 0 à 1, v = 0 en bas). */
+export interface UvFace {
+  name: string;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
 }
 
-/** Fusionne des géométries en un seul mesh (chaque face garde des UV de 0 à 1). */
-function merged(parts: THREE.BufferGeometry[]) {
-  return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false)!;
+/** Pièce en cours de construction : géométrie en UV « locales » (en unités du monde). */
+interface Part {
+  geometry: THREE.BufferGeometry;
+  w: number;
+  h: number;
+  faces: UvFace[];
+}
+
+/** Recopie les UV d'une face (0 à 1) dans le rectangle donné. */
+function mapFaceUv(uv: THREE.BufferAttribute, start: number, count: number, x: number, y: number, w: number, h: number) {
+  for (let i = start; i < start + count; i++) uv.setXY(i, x + uv.getX(i) * w, y + uv.getY(i) * h);
+}
+
+/**
+ * Pavé déplié en croix, comme le patron d'une boîte en carton :
+ *
+ *            [ dessus ]
+ *   [gauche][  face  ][droite][  dos  ]
+ *            [dessous ]
+ *
+ * Chaque face a sa propre zone dans la texture, avec des bords qui se suivent.
+ */
+function crossBox(name: string, w: number, h: number, d: number, x = 0, y = 0, z = 0): Part {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  // Ordre des faces de BoxGeometry : +x, -x, +y, -y, +z, -z (4 sommets chacune).
+  const rects: [string, number, number, number, number][] = [
+    ["droite", d + w, d, d, h],
+    ["gauche", 0, d, d, h],
+    ["dessus", d, d + h, w, d],
+    ["dessous", d, 0, w, d],
+    ["face", d, d, w, h],
+    ["dos", 2 * d + w, d, w, h],
+  ];
+  rects.forEach(([, rx, ry, rw, rh], f) => mapFaceUv(uv, f * 4, 4, rx, ry, rw, rh));
+  g.translate(x, y, z);
+  const faces = rects.map(([n, rx, ry, rw, rh]) => ({ name: `${name} · ${n}`, u0: rx, v0: ry, u1: rx + rw, v1: ry + rh }));
+  return { geometry: g.toNonIndexed(), w: 2 * d + 2 * w, h: h + 2 * d, faces };
+}
+
+/** Plan simple (une seule face visible). */
+function planePart(name: string, w: number, h: number, segX = 1, segY = 1): Part {
+  const g = new THREE.PlaneGeometry(w, h, segX, segY);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  mapFaceUv(uv, 0, uv.count, 0, 0, w, h);
+  return { geometry: g.toNonIndexed(), w, h, faces: [{ name, u0: 0, v0: 0, u1: w, v1: h }] };
+}
+
+/** Décale les UV locales d'une pièce. */
+function offsetPart(p: Part, dx: number, dy: number) {
+  const uv = p.geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + dx, uv.getY(i) + dy);
+  p.faces = p.faces.map((f) => ({ ...f, u0: f.u0 + dx, u1: f.u1 + dx, v0: f.v0 + dy, v1: f.v1 + dy }));
+}
+
+/**
+ * Range toutes les pièces dans la texture sans chevauchement (rangement par
+ * étagères), avec une échelle unique pour garder les proportions, puis ramène
+ * les UV entre 0 et 1.
+ */
+function packParts(parts: Part[], gapRatio = 0.02): { geometry: THREE.BufferGeometry; faces: UvFace[] } {
+  const area = parts.reduce((s, p) => s + p.w * p.h, 0);
+  const maxW = Math.max(...parts.map((p) => p.w));
+  const gap = Math.sqrt(area) * gapRatio;
+  const rowWidth = Math.max(maxW, Math.sqrt(area) * 1.15);
+  const order = [...parts].sort((a, b) => b.h - a.h);
+  let x = 0;
+  let y = 0;
+  let rowH = 0;
+  let usedW = 0;
+  for (const p of order) {
+    if (x > 0 && x + p.w > rowWidth) {
+      y += rowH + gap;
+      x = 0;
+      rowH = 0;
+    }
+    offsetPart(p, x, y);
+    x += p.w + gap;
+    usedW = Math.max(usedW, x - gap);
+    rowH = Math.max(rowH, p.h);
+  }
+  const usedH = y + rowH;
+  const scale = 1 / Math.max(usedW, usedH);
+  const faces: UvFace[] = [];
+  for (const p of parts) {
+    const uv = p.geometry.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
+    for (const f of p.faces) faces.push({ ...f, u0: f.u0 * scale, v0: f.v0 * scale, u1: f.u1 * scale, v1: f.v1 * scale });
+  }
+  const geometry = parts.length === 1 ? parts[0].geometry : mergeGeometries(parts.map((p) => p.geometry), false)!;
+  return { geometry, faces };
+}
+
+/** Sachet de booster bombé : face avant et dos, chacun sur sa moitié de texture. */
+function boosterParts(): Part[] {
+  const make = (name: string, back: boolean): Part => {
+    const w = 0.7;
+    const h = 1.1;
+    const g = new THREE.PlaneGeometry(w, h, 24, 36);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i) / (w / 2);
+      const y = pos.getY(i) / (h / 2);
+      const bulge = Math.max(0, 1 - x * x) * Math.max(0, 1 - Math.pow(Math.abs(y), 6));
+      pos.setZ(i, 0.002 + bulge * 0.05);
+    }
+    // Normales lisses calculées tant que la grille est indexée.
+    g.computeVertexNormals();
+    if (back) g.rotateY(Math.PI);
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    mapFaceUv(uv, 0, uv.count, 0, 0, w, h);
+    return { geometry: g.toNonIndexed(), w, h, faces: [{ name, u0: 0, v0: 0, u1: w, v1: h }] };
+  };
+  return [make("Booster · face", false), make("Booster · dos", true)];
 }
 
 export function builtinModel(id: string): ModelInfo {
-  let geometry: THREE.BufferGeometry;
+  let parts: Part[];
   switch (id) {
     case "card":
-      geometry = new THREE.PlaneGeometry(0.63, 0.88);
+      parts = [crossBox("Carte", 0.63, 0.88, 0.004)];
       break;
-    case "booster": {
-      // Sachet légèrement bombé : un plan subdivisé dont le centre gonfle.
-      const g = new THREE.PlaneGeometry(0.7, 1.1, 24, 36);
-      const pos = g.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i) / 0.35;
-        const y = pos.getY(i) / 0.55;
-        const bulge = Math.max(0, 1 - x * x) * Math.max(0, 1 - Math.pow(Math.abs(y), 6));
-        pos.setZ(i, bulge * 0.05);
-      }
-      g.computeVertexNormals();
-      geometry = g;
+    case "booster":
+      parts = boosterParts();
       break;
-    }
     case "box":
-      geometry = boxAt(0.7, 0.95, 0.35);
+      parts = [crossBox("Box", 0.7, 0.95, 0.35)];
       break;
     case "display":
-      // Présentoir ouvert : fond, côtés et devant bas.
-      geometry = merged([
-        boxAt(2, 0.05, 1.2, 0, 0, 0),
-        boxAt(2, 0.8, 0.05, 0, 0.4, -0.575),
-        boxAt(0.05, 0.8, 1.2, -0.975, 0.4, 0),
-        boxAt(0.05, 0.8, 1.2, 0.975, 0.4, 0),
-        boxAt(2, 0.3, 0.05, 0, 0.15, 0.575),
-      ]);
+      // Présentoir ouvert : fond, arrière, côtés et devant bas.
+      parts = [
+        crossBox("Fond", 2, 0.05, 1.2, 0, 0, 0),
+        crossBox("Arrière", 2, 0.8, 0.05, 0, 0.4, -0.575),
+        crossBox("Côté gauche", 0.05, 0.8, 1.2, -0.975, 0.4, 0),
+        crossBox("Côté droit", 0.05, 0.8, 1.2, 0.975, 0.4, 0),
+        crossBox("Devant", 2, 0.3, 0.05, 0, 0.15, 0.575),
+      ];
       break;
     case "shelf": {
-      const parts = [boxAt(0.05, 2, 0.5, -0.975, 1, 0), boxAt(0.05, 2, 0.5, 0.975, 1, 0), boxAt(2, 2, 0.03, 0, 1, -0.235)];
-      for (let i = 0; i < 5; i++) parts.push(boxAt(1.9, 0.04, 0.5, 0, 0.05 + i * 0.47, 0));
-      geometry = merged(parts);
+      parts = [
+        crossBox("Montant gauche", 0.05, 2, 0.5, -0.975, 1, 0),
+        crossBox("Montant droit", 0.05, 2, 0.5, 0.975, 1, 0),
+        crossBox("Fond", 2, 2, 0.03, 0, 1, -0.235),
+      ];
+      for (let i = 0; i < 5; i++) parts.push(crossBox(`Planche ${i + 1}`, 1.9, 0.04, 0.5, 0, 0.05 + i * 0.47, 0));
       break;
     }
     case "poster":
-      geometry = new THREE.PlaneGeometry(0.6, 0.9);
+      parts = [planePart("Poster", 0.6, 0.9)];
       break;
     case "table":
-      geometry = merged([
-        boxAt(1.6, 0.06, 0.9, 0, 0.75, 0),
-        boxAt(0.06, 0.72, 0.06, -0.75, 0.36, -0.4),
-        boxAt(0.06, 0.72, 0.06, 0.75, 0.36, -0.4),
-        boxAt(0.06, 0.72, 0.06, -0.75, 0.36, 0.4),
-        boxAt(0.06, 0.72, 0.06, 0.75, 0.36, 0.4),
-      ]);
+      parts = [
+        crossBox("Plateau", 1.6, 0.06, 0.9, 0, 0.75, 0),
+        crossBox("Pied 1", 0.06, 0.72, 0.06, -0.75, 0.36, -0.4),
+        crossBox("Pied 2", 0.06, 0.72, 0.06, 0.75, 0.36, -0.4),
+        crossBox("Pied 3", 0.06, 0.72, 0.06, -0.75, 0.36, 0.4),
+        crossBox("Pied 4", 0.06, 0.72, 0.06, 0.75, 0.36, 0.4),
+      ];
       break;
     case "wall":
     default:
-      geometry = new THREE.PlaneGeometry(4, 2.5);
+      parts = [planePart("Mur", 4, 2.5)];
       break;
   }
+  const { geometry, faces } = packParts(parts);
+  geometry.userData.faces = faces;
   const mesh = new THREE.Mesh(geometry);
   const name = BUILTIN_MODELS.find((m) => m.id === id)?.name ?? id;
   return { object: mesh, flipY: true, name };
@@ -142,6 +250,8 @@ export interface UvLayout {
   /** Coutures en 3D (pour l'affichage sur le modèle), en coordonnées locales du mesh. */
   seams3d: { mesh: THREE.Mesh; positions: Float32Array }[];
   triangles: number;
+  /** Zones nommées des faces (modèles intégrés). */
+  faces: UvFace[];
 }
 
 /** Analyse les UV de tous les meshes : arêtes, coutures. */
@@ -149,6 +259,7 @@ export function analyzeUv(object: THREE.Object3D, maxTriangles = 200_000): UvLay
   const edges: number[] = [];
   const seams: number[] = [];
   const seams3d: UvLayout["seams3d"] = [];
+  const faces: UvFace[] = [];
   let triangles = 0;
 
   object.traverse((o) => {
@@ -158,6 +269,7 @@ export function analyzeUv(object: THREE.Object3D, maxTriangles = 200_000): UvLay
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     if (!pos || !uv) return;
+    if (Array.isArray(g.userData.faces)) faces.push(...g.userData.faces);
     const index = g.index;
     const count = index ? index.count : pos.count;
     const q = (v: number) => Math.round(v * 1e4);
@@ -199,5 +311,50 @@ export function analyzeUv(object: THREE.Object3D, maxTriangles = 200_000): UvLay
     if (p3.length) seams3d.push({ mesh, positions: new Float32Array(p3) });
   });
 
-  return { edges: new Float32Array(edges), seams: new Float32Array(seams), seams3d, triangles };
+  return { edges: new Float32Array(edges), seams: new Float32Array(seams), seams3d, triangles, faces };
+}
+
+const TEMPLATE_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b", "#b197fc", "#ff922b", "#3bc9db", "#f783ac"];
+
+/**
+ * Dessine le gabarit des faces : chaque zone colorée et nommée, pour savoir
+ * où peindre chaque face du modèle dans l'image 2D.
+ */
+export function drawUvTemplate(ctx: CanvasRenderingContext2D, w: number, h: number, layout: UvLayout, flipY: boolean) {
+  const Y = (v: number) => (flipY ? 1 - v : v) * h;
+  layout.faces.forEach((f, i) => {
+    const x = f.u0 * w;
+    const y = Math.min(Y(f.v0), Y(f.v1));
+    const rw = (f.u1 - f.u0) * w;
+    const rh = Math.abs(Y(f.v1) - Y(f.v0));
+    const color = TEMPLATE_COLORS[i % TEMPLATE_COLORS.length];
+    ctx.fillStyle = color + "55";
+    ctx.fillRect(x, y, rw, rh);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1, Math.round(Math.min(w, h) / 512));
+    ctx.strokeRect(x + 0.5, y + 0.5, rw - 1, rh - 1);
+    const size = Math.min(rh * 0.3, rw / Math.max(4, f.name.length * 0.6), Math.min(w, h) / 20);
+    if (size >= 6) {
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = size / 6;
+      ctx.font = `600 ${size}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.strokeText(f.name, x + rw / 2, y + rh / 2);
+      ctx.fillText(f.name, x + rw / 2, y + rh / 2);
+    }
+  });
+  if (!layout.faces.length) {
+    // Modèle importé : on trace seulement les arêtes UV.
+    ctx.strokeStyle = "#33e1ff";
+    ctx.lineWidth = Math.max(1, Math.round(Math.min(w, h) / 1024));
+    ctx.beginPath();
+    const e = layout.edges;
+    for (let i = 0; i + 3 < e.length; i += 4) {
+      ctx.moveTo(e[i] * w, Y(e[i + 1]));
+      ctx.lineTo(e[i + 2] * w, Y(e[i + 3]));
+    }
+    ctx.stroke();
+  }
 }
