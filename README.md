@@ -3,7 +3,7 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.3.0)
+## Ce que fait la version actuelle (0.4.0)
 
 **Fondation (Phase 1)**
 
@@ -11,8 +11,9 @@
 - Système de dock : chaque panneau se glisse par son titre vers la gauche ou la droite, se replie
   (double-clic), se masque et se réaffiche par le menu Affichage. Les colonnes se redimensionnent.
   La disposition est mémorisée.
-- Thèmes Sombre, Clair, Minuit, Booster, Boutique et Contraste élevé, couleur d'accent au choix,
-  taille de l'interface de 75 à 150 %.
+- Thèmes Sombre, Clair, Hybride, Minuit, Booster, Boutique et Contraste élevé, mode Auto qui suit
+  Windows, couleur d'accent au choix, taille de l'interface de 75 à 150 %. Éditeur de thèmes
+  (visuel ou JSON) : les thèmes perso sont des fichiers `.json` du dossier `themes` de l'application.
 - Projets `.ttsu` qui gardent tous les calques : nouveau, ouvrir, enregistrer, enregistrer sous,
   projets récents.
 - Sauvegarde automatique (toutes les 1 à 10 minutes) et récupération au lancement suivant.
@@ -60,6 +61,16 @@
 | Ctrl+Alt+S / Ctrl+Maj+S | Enregistrer le projet / enregistrer le projet sous |
 | Ctrl+N / Ctrl+O / Ctrl+I | Nouveau projet / ouvrir / importer une image |
 | Ctrl+0 / Ctrl+, / Ctrl+Maj+L | Ajuster la vue / paramètres / basculer clair-sombre |
+
+
+**3D (Phase 3)**
+
+- Vues 2D, 3D ou 2D + 3D côte à côte (F2, F3, F4) avec la texture mise à jour en direct.
+- Modèles intégrés (carte, booster, box, display, étagère, poster, table, mur), import OBJ, GLB,
+  GLTF et FBX, et meshes OBJ du dossier `objects_meshes` du mod.
+- Environnement HDR, soleil, ombres, grille, fil de fer, matériau réglable, capture PNG.
+- Bouton « Peindre » : les outils de peinture agissent directement sur le modèle (clic droit pour tourner).
+- Maillage UV et coutures sur l'image 2D (Ctrl+U), réglage des UV, export OBJ, repères 2D.
 
 ## Installer
 

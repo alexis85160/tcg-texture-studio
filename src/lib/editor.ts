@@ -1048,7 +1048,8 @@ export class EditorDocument {
     if (n.type === "group") {
       this.renderChildren(n.id, out, preview);
     } else {
-      const live = isActive && !!this.gesture && !this.editingMask;
+      // Pendant un geste qui peint (pas une sélection), on affiche le trait en cours.
+      const live = isActive && !!this.gesture?.target && !this.editingMask;
       if (isActive && preview && !isNeutral(preview) && !this.editingMask) o.filter = adjustmentFilter(preview);
       const pixels = live ? this.livePixels() : n.canvas;
       o.drawImage(pixels, 0, 0);
@@ -1056,7 +1057,7 @@ export class EditorDocument {
       if (live) giveBack(pixels);
     }
     if (n.mask && n.maskEnabled) {
-      const live = isActive && !!this.gesture && this.editingMask;
+      const live = isActive && !!this.gesture?.target && this.editingMask;
       const mask = live ? this.livePixels() : n.mask;
       o.globalCompositeOperation = "destination-in";
       o.drawImage(mask, 0, 0);
@@ -1411,6 +1412,16 @@ export class EditorDocument {
       }
     }
     this.emit();
+  }
+
+  /** Reprend le trait en cours depuis un nouveau point, sans tracer de ligne (saut de couture UV). */
+  breakStroke(x: number, y: number) {
+    if (this.gesture) this.gesture.last = { x, y };
+  }
+
+  /** Vrai si un geste est en cours. */
+  get busy() {
+    return !!this.gesture;
   }
 
   /** Déplacement sans bouton enfoncé (aperçu du polygone). */

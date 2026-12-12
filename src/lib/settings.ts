@@ -1,55 +1,151 @@
 // Préférences de l'interface, enregistrées dans le stockage local de l'appli.
 
+/**
+ * Un thème est un fichier JSON. Les thèmes intégrés sont décrits ici ; les
+ * thèmes perso vivent dans %APPDATA%\com.ttsu.studio\themes\*.json et
+ * peuvent être édités à la main ou dans l'éditeur de thèmes.
+ */
+export interface ThemeColors {
+  bg: string;
+  panel: string;
+  "panel-2": string;
+  line: string;
+  text: string;
+  muted: string;
+  workspace: string;
+  input: string;
+  /** Couleur d'accent propre au thème (sinon celle des paramètres). */
+  accent?: string;
+  "checker-a"?: string;
+  "checker-b"?: string;
+}
+
 export interface Theme {
   id: string;
   name: string;
-  dark: boolean;
-  vars: Record<string, string>;
+  /** Base claire ou sombre (contrôles natifs, barres de défilement). */
+  base: "dark" | "light";
+  author?: string;
+  colors: ThemeColors;
+  /** Arrondi des boutons et champs, en pixels. */
+  radius?: number;
+  font?: string;
+  fontSize?: number;
+  /** Thème perso (fichier JSON modifiable) ou intégré. */
+  user?: boolean;
+  /** Chemin du fichier JSON pour un thème perso. */
+  path?: string;
 }
 
-export const THEMES: Theme[] = [
+const DARK: ThemeColors = { bg: "#121318", panel: "#1a1c23", "panel-2": "#22252e", line: "#2e323d", text: "#e7e9ee", muted: "#8d93a3", workspace: "#0d0e12", input: "#0e0f13", "checker-a": "#2b2d33", "checker-b": "#3a3d45" };
+const LIGHT: ThemeColors = { bg: "#eef0f4", panel: "#ffffff", "panel-2": "#f1f3f7", line: "#d8dce4", text: "#1c1f26", muted: "#646b7a", workspace: "#dfe2e8", input: "#ffffff", "checker-a": "#ffffff", "checker-b": "#d9dce2" };
+
+export const BUILTIN_THEMES: Theme[] = [
+  { id: "dark", name: "Sombre", base: "dark", colors: DARK },
+  { id: "light", name: "Clair", base: "light", colors: LIGHT },
   {
-    id: "dark",
-    name: "Sombre",
-    dark: true,
-    vars: { bg: "#121318", panel: "#1a1c23", "panel-2": "#22252e", line: "#2e323d", text: "#e7e9ee", muted: "#8d93a3", workspace: "#0d0e12", input: "#0e0f13" },
-  },
-  {
-    id: "light",
-    name: "Clair",
-    dark: false,
-    vars: { bg: "#eef0f4", panel: "#ffffff", "panel-2": "#f1f3f7", line: "#d8dce4", text: "#1c1f26", muted: "#646b7a", workspace: "#dfe2e8", input: "#ffffff" },
+    id: "hybrid",
+    name: "Hybride",
+    base: "dark",
+    // Panneaux sombres, zone de travail claire : on juge les couleurs sur fond neutre.
+    colors: { ...DARK, workspace: "#c9ccd3", "checker-a": "#ffffff", "checker-b": "#dcdfe5" },
   },
   {
     id: "midnight",
     name: "Minuit",
-    dark: true,
-    vars: { bg: "#0b1020", panel: "#111833", "panel-2": "#18213f", line: "#26315a", text: "#e3e8ff", muted: "#8a94c0", workspace: "#070b17", input: "#0a0f22" },
+    base: "dark",
+    colors: { bg: "#0b1020", panel: "#111833", "panel-2": "#18213f", line: "#26315a", text: "#e3e8ff", muted: "#8a94c0", workspace: "#070b17", input: "#0a0f22", "checker-a": "#1a2140", "checker-b": "#252e55" },
   },
   {
     id: "booster",
     name: "Booster",
-    dark: true,
-    vars: { bg: "#160f1f", panel: "#1f152c", "panel-2": "#2a1d3b", line: "#3b2a52", text: "#f1e8ff", muted: "#a693c2", workspace: "#100a17", input: "#140d1d" },
+    base: "dark",
+    colors: { bg: "#160f1f", panel: "#1f152c", "panel-2": "#2a1d3b", line: "#3b2a52", text: "#f1e8ff", muted: "#a693c2", workspace: "#100a17", input: "#140d1d", accent: "#ff5d8f", "checker-a": "#2a1f36", "checker-b": "#3a2b4a" },
   },
   {
     id: "cardshop",
     name: "Boutique",
-    dark: false,
-    vars: { bg: "#f6efe3", panel: "#fffaf2", "panel-2": "#f3e8d6", line: "#e0d0b6", text: "#2e2418", muted: "#7c6a52", workspace: "#e9dcc6", input: "#fffdf8" },
+    base: "light",
+    colors: { bg: "#f6efe3", panel: "#fffaf2", "panel-2": "#f3e8d6", line: "#e0d0b6", text: "#2e2418", muted: "#7c6a52", workspace: "#e9dcc6", input: "#fffdf8", accent: "#d9822b", "checker-a": "#fffaf2", "checker-b": "#eadcc4" },
   },
   {
     id: "contrast",
     name: "Contraste élevé",
-    dark: true,
-    vars: { bg: "#000000", panel: "#000000", "panel-2": "#111111", line: "#ffffff", text: "#ffffff", muted: "#d0d0d0", workspace: "#000000", input: "#000000" },
+    base: "dark",
+    colors: { bg: "#000000", panel: "#000000", "panel-2": "#111111", line: "#ffffff", text: "#ffffff", muted: "#d0d0d0", workspace: "#000000", input: "#000000", accent: "#ffff00", "checker-a": "#202020", "checker-b": "#404040" },
   },
 ];
+
+/** Thèmes intégrés + thèmes perso chargés depuis le disque. */
+export let THEMES: Theme[] = [...BUILTIN_THEMES];
+
+export function setUserThemes(list: Theme[]) {
+  THEMES = [...BUILTIN_THEMES, ...list.map((t) => ({ ...t, user: true }))];
+}
+
+export const COLOR_KEYS: (keyof ThemeColors)[] = ["bg", "panel", "panel-2", "line", "text", "muted", "workspace", "input", "accent", "checker-a", "checker-b"];
+
+export const COLOR_LABELS: Record<keyof ThemeColors, string> = {
+  bg: "Fond de la fenêtre",
+  panel: "Panneaux",
+  "panel-2": "Panneaux (2e niveau)",
+  line: "Bordures",
+  text: "Texte",
+  muted: "Texte secondaire",
+  workspace: "Zone de travail",
+  input: "Champs de saisie",
+  accent: "Accent (facultatif)",
+  "checker-a": "Damier transparent A",
+  "checker-b": "Damier transparent B",
+};
+
+/** Vérifie et complète un thème lu depuis un JSON. Lève une erreur lisible si invalide. */
+export function parseTheme(json: string, fallbackId?: string): Theme {
+  let t: Partial<Theme>;
+  try {
+    t = JSON.parse(json);
+  } catch (e) {
+    throw new Error(`JSON invalide : ${e instanceof Error ? e.message : e}`);
+  }
+  if (!t || typeof t !== "object") throw new Error("Le thème doit être un objet JSON.");
+  if (!t.name) throw new Error("Il manque le champ \"name\".");
+  const base = t.base === "light" ? "light" : "dark";
+  const colors = { ...(base === "light" ? LIGHT : DARK), ...(t.colors ?? {}) } as ThemeColors;
+  for (const [k, v] of Object.entries(colors)) {
+    if (v !== undefined && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(String(v))) {
+      throw new Error(`Couleur invalide pour "${k}" : ${v} (format attendu : #rrggbb).`);
+    }
+  }
+  const id = (t.id || fallbackId || t.name).toString().toLowerCase().replace(/[^a-z0-9-_]+/g, "-");
+  return {
+    id,
+    name: String(t.name),
+    base,
+    author: t.author,
+    colors,
+    radius: typeof t.radius === "number" ? t.radius : undefined,
+    font: typeof t.font === "string" ? t.font : undefined,
+    fontSize: typeof t.fontSize === "number" ? t.fontSize : undefined,
+  };
+}
+
+/** Texte JSON d'un thème, prêt à être enregistré ou partagé. */
+export function themeToJson(t: Theme) {
+  const { id, name, base, author, colors, radius, font, fontSize } = t;
+  return JSON.stringify({ id, name, base, author, colors, radius, font, fontSize }, null, 2);
+}
 
 export const ACCENTS = ["#f5b301", "#ff5d8f", "#4dabf7", "#3ddc97", "#b197fc", "#ff8a3d", "#ff4d4d"];
 
 export interface Settings {
+  /** "fixed" : un seul thème. "system" : suit le mode clair/sombre de Windows. */
+  themeMode: "fixed" | "system";
   theme: string;
+  /** Thèmes utilisés en mode "system". */
+  systemDarkTheme: string;
+  systemLightTheme: string;
+  /** Utiliser l'accent du thème quand il en définit un. */
+  themeAccent: boolean;
   accent: string;
   /** Échelle de l'interface en pourcentage. */
   uiScale: number;
@@ -62,7 +158,11 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  themeMode: "fixed",
   theme: "dark",
+  systemDarkTheme: "dark",
+  systemLightTheme: "light",
+  themeAccent: true,
   accent: "#f5b301",
   uiScale: 100,
   autosaveMinutes: 2,
@@ -91,14 +191,40 @@ function readableOn(hex: string) {
   return l > 0.6 ? "#1a1400" : "#ffffff";
 }
 
-export function applyTheme(s: Settings) {
-  const theme = THEMES.find((t) => t.id === s.theme) ?? THEMES[0];
+const systemQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+export function systemIsDark() {
+  return systemQuery?.matches ?? true;
+}
+
+export function onSystemThemeChange(fn: () => void) {
+  systemQuery?.addEventListener("change", fn);
+  return () => systemQuery?.removeEventListener("change", fn);
+}
+
+/** Thème effectivement utilisé selon le mode choisi. */
+export function activeTheme(s: Settings): Theme {
+  const id = s.themeMode === "system" ? (systemIsDark() ? s.systemDarkTheme : s.systemLightTheme) : s.theme;
+  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+}
+
+export function applyTheme(s: Settings, preview?: Theme) {
+  const theme = preview ?? activeTheme(s);
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(`--${k}`, v);
-  root.style.setProperty("--accent", s.accent);
-  root.style.setProperty("--accent-text", readableOn(s.accent));
-  root.style.setProperty("color-scheme", theme.dark ? "dark" : "light");
-  root.dataset.theme = theme.dark ? "dark" : "light";
+  const colors = { ...(theme.base === "light" ? LIGHT : DARK), ...theme.colors };
+  for (const k of COLOR_KEYS) {
+    if (k === "accent") continue;
+    const v = colors[k];
+    if (v) root.style.setProperty(`--${k}`, v);
+  }
+  const accent = s.themeAccent && theme.colors.accent ? theme.colors.accent : s.accent;
+  root.style.setProperty("--accent", accent);
+  root.style.setProperty("--accent-text", readableOn(accent));
+  root.style.setProperty("--radius", `${theme.radius ?? 6}px`);
+  root.style.setProperty("--font", theme.font ? `"${theme.font}", "Segoe UI", system-ui, sans-serif` : `"Segoe UI", system-ui, sans-serif`);
+  root.style.setProperty("--font-size", `${theme.fontSize ?? 13}px`);
+  root.style.setProperty("color-scheme", theme.base);
+  root.dataset.theme = theme.base;
 }
 
 // ---------- projets récents ----------

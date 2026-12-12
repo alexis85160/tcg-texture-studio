@@ -276,31 +276,77 @@ export function SettingsDialog({
   value,
   onChange,
   onResetLayout,
+  onOpenThemeEditor,
   onClose,
 }: {
   value: Settings;
   onChange: (s: Settings) => void;
   onResetLayout: () => void;
+  onOpenThemeEditor: () => void;
   onClose: () => void;
 }) {
   const set = (patch: Partial<Settings>) => onChange({ ...value, ...patch });
   return (
     <Modal title="Paramètres" onClose={onClose}>
       <div className="field">
-        <span>Thème</span>
-        <div className="theme-grid">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              className={`theme-tile ${value.theme === t.id ? "active" : ""}`}
-              onClick={() => set({ theme: t.id })}
-              style={{ background: t.vars.panel, color: t.vars.text, borderColor: value.theme === t.id ? value.accent : t.vars.line }}
-            >
-              <span className="theme-swatch" style={{ background: t.vars.bg }} />
-              {t.name}
-            </button>
-          ))}
+        <span>Mode d'apparence</span>
+        <div className="seg two">
+          <button className={value.themeMode === "fixed" ? "active-btn" : ""} onClick={() => set({ themeMode: "fixed" })}>
+            Thème fixe
+          </button>
+          <button className={value.themeMode === "system" ? "active-btn" : ""} onClick={() => set({ themeMode: "system" })}>
+            Auto (suit Windows)
+          </button>
         </div>
+      </div>
+      {value.themeMode === "fixed" ? (
+        <div className="field">
+          <span>Thème</span>
+          <div className="theme-grid">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                className={`theme-tile ${value.theme === t.id ? "active" : ""}`}
+                onClick={() => set({ theme: t.id })}
+                style={{ background: t.colors.panel, color: t.colors.text, borderColor: value.theme === t.id ? value.accent : t.colors.line }}
+              >
+                <span className="theme-swatch" style={{ background: t.colors.bg }} />
+                {t.name}
+                {t.user && <span className="small"> ★</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="row gap-s">
+          <label className="field grow">
+            <span>Quand Windows est en mode sombre</span>
+            <select value={value.systemDarkTheme} onChange={(e) => set({ systemDarkTheme: e.target.value })}>
+              {THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field grow">
+            <span>Quand Windows est en mode clair</span>
+            <select value={value.systemLightTheme} onChange={(e) => set({ systemLightTheme: e.target.value })}>
+              {THEMES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <div className="row gap-s">
+        <button onClick={onOpenThemeEditor}>🎨 Éditeur de thèmes (JSON)…</button>
+        <label className="check">
+          <input type="checkbox" checked={value.themeAccent} onChange={(e) => set({ themeAccent: e.target.checked })} /> Utiliser
+          l'accent du thème s'il en a un
+        </label>
       </div>
       <div className="field">
         <span>Couleur d'accent</span>

@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Adjustments, EditorDocument, Tool, ToolSettings } from "../lib/editor";
+import type { UvLayout } from "../lib/scene3d";
+
+export interface Guides {
+  center: boolean;
+  thirds: boolean;
+  margin: boolean;
+  uv: boolean;
+  seams: boolean;
+}
 
 interface Props {
   doc: EditorDocument;
@@ -11,6 +20,20 @@ interface Props {
   fitSignal: number;
   zoom: number;
   setZoom: (z: number) => void;
+  guides?: Guides;
+  uv?: { layout: UvLayout; flipY: boolean } | null;
+}
+
+/** Convertit des segments UV en chemin SVG dans l'espace image. */
+function uvPath(seg: Float32Array, w: number, h: number, flipY: boolean, max = 120_000): string {
+  const parts: string[] = [];
+  const n = Math.min(seg.length, max * 4);
+  for (let i = 0; i + 3 < n; i += 4) {
+    const y0 = flipY ? 1 - seg[i + 1] : seg[i + 1];
+    const y1 = flipY ? 1 - seg[i + 3] : seg[i + 3];
+    parts.push(`M${(seg[i] * w).toFixed(1)} ${(y0 * h).toFixed(1)}L${(seg[i + 2] * w).toFixed(1)} ${(y1 * h).toFixed(1)}`);
+  }
+  return parts.join("");
 }
 
 const CURSORS: Partial<Record<Tool, string>> = {
@@ -26,7 +49,7 @@ const CURSORS: Partial<Record<Tool, string>> = {
 const ROUND_TOOLS: Tool[] = ["brush", "eraser", "airbrush", "blur", "sharpen", "dodge", "burn", "clone"];
 const SELECTION: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
-export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom }: Props) {
+export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom, guides, uv }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const antsRef = useRef<HTMLCanvasElement>(null);
@@ -170,6 +193,10 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
   // Épaisseur constante à l'écran quelle que soit la taille de l'image.
   const sw = 1 / zoom;
   const src = doc.cloneSource;
+  const W = doc.width;
+  const H = doc.height;
+  const uvEdges = useMemo(() => (uv && guides?.uv ? uvPath(uv.layout.edges, W, H, uv.flipY) : ""), [uv, guides?.uv, W, H]);
+  const uvSeams = useMemo(() => (uv && guides?.seams ? uvPath(uv.layout.seams, W, H, uv.flipY) : ""), [uv, guides?.seams, W, H]);
 
   return (
     <div
@@ -196,6 +223,27 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
         <canvas ref={canvasRef} className={zoom >= 3 ? "pixelated" : ""} />
         <canvas ref={antsRef} className="ants pixelated" />
         <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
+          {uvEdges && <path className="uv-edges" d={uvEdges} />}
+          {uvSeams && <path className="uv-seams" d={uvSeams} />}
+          {guides?.center && (
+            <g className="guide">
+              <line x1={W / 2} y1={0} x2={W / 2} y2={H} />
+              <line x1={0} y1={H / 2} x2={W} y2={H / 2} />
+            </g>
+          )}
+          {guides?.thirds && (
+            <g className="guide thirds">
+              {[1, 2].map((k) => (
+                <g key={k}>
+                  <line x1={(W * k) / 3} y1={0} x2={(W * k) / 3} y2={H} />
+                  <line x1={0} y1={(H * k) / 3} x2={W} y2={(H * k) / 3} />
+                </g>
+              ))}
+            </g>
+          )}
+          {guides?.margin && (
+            <rect className="guide margin" x={W * 0.05} y={H * 0.05} width={W * 0.9} height={H * 0.9} fill="none" />
+          )}
           {ov?.kind === "shape" && ov.shape === "rect" && (
             <rect
               className="ov"

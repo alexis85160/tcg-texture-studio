@@ -20,12 +20,14 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Calques : groupes (dossiers imbriqués), verrouillage total et de transparence, opacité, 24 modes de fusion type Photoshop, masques de fusion, masques d'écrêtage, effets (ombre portée, contour, lueur externe). ✅
 - Sélections : rectangle, ellipse, lasso, lasso polygonal, baguette magique, ajout, soustraction, intersection, inversion, contour progressif, copier, couper, coller, calque par copier. ✅ La sélection par IA arrive en Phase 6.
 
-## Phase 3 : 3D ⏳
+## Phase 3 : 3D ✅
 
-- Viewer Three.js : rotation, zoom, déplacement, environnement HDR, lumières, soleil, grille, wireframe, matériaux.
-- Paint 3D : dessin direct sur les modèles (box, display, booster, carte, étagère, poster, table, mur).
-- UV : affichage, overlay, guides, coutures.
-- ⚠️ Il faut d'abord extraire les modèles du jeu (AssetRipper, puis conversion en GLB). Je fournirai un assistant d'import.
+- Viewer (Three.js) : rotation, zoom, déplacement, environnement HDR intégré ou fichier `.hdr`, exposition, soleil réglable (direction, hauteur, couleur, ombres), lumière ambiante, grille, fil de fer, matériau (rugosité, métal, teinte, double face). ✅
+- Vues 2D, 3D et 2D + 3D côte à côte (F2, F3, F4), texture mise à jour en direct. ✅
+- Modèles intégrés : carte, booster, box, display, étagère, poster, table, mur. Import OBJ, GLB, GLTF, FBX, et liste des meshes OBJ du dossier `objects_meshes` du mod. ✅
+- Paint 3D : tous les outils de peinture (pinceau, crayon, aérographe, gomme, clone, tampon, flou, netteté, densité, remplissage, pipette) fonctionnent directement sur le modèle. ✅
+- UV : maillage UV et coutures affichés sur l'image 2D (Ctrl+U), coutures visibles sur le modèle, décalage, échelle et rotation des UV avec application dans le modèle, export OBJ. Repères 2D : centre, tiers, marges. ✅
+- ⚠️ Les modèles exacts du jeu ne sont pas fournis : il faut les extraire (AssetRipper), puis les importer en OBJ, GLB ou FBX.
 
 ## Phase 4 : bibliothèque ⏳
 

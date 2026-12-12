@@ -2,8 +2,9 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import CanvasView from "./components/CanvasView";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import CanvasView, { type Guides } from "./components/CanvasView";
+import type { UvLayout } from "./lib/scene3d";
 import {
   BackupsDialog,
   DEFAULT_MOD_PATH,
@@ -18,6 +19,7 @@ import { DockColumn, useDockLayout, type PanelDef } from "./components/Dock";
 import LayersPanel from "./components/LayersPanel";
 import MenuBar, { type Menu } from "./components/MenuBar";
 import Splash from "./components/Splash";
+import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser from "./components/TextureBrowser";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
@@ -37,7 +39,14 @@ import {
 } from "./lib/api";
 import { bytesToImage, EditorDocument, type Adjustments, type Tool, type ToolSettings } from "./lib/editor";
 import {
+  activeTheme,
   applyTheme,
+  BUILTIN_THEMES,
+  onSystemThemeChange,
+  parseTheme,
+  setUserThemes,
+  themeToJson,
+  type Theme,
   loadSettings,
   pushRecentProject,
   recentProjects,
@@ -48,6 +57,23 @@ import {
 } from "./lib/settings";
 
 const MOD_KEY = "ttsu.modPath";
+const VIEW_KEY = "ttsu.view";
+const Viewer3D = lazy(() => import("./components/Viewer3D"));
+
+type ViewMode = "2d" | "3d" | "split";
+interface ViewPrefs {
+  mode: ViewMode;
+  guides: Guides;
+}
+const DEFAULT_VIEW: ViewPrefs = { mode: "2d", guides: { center: false, thirds: false, margin: false, uv: true, seams: true } };
+function loadView(): ViewPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+    return { mode: v.mode ?? DEFAULT_VIEW.mode, guides: { ...DEFAULT_VIEW.guides, ...(v.guides ?? {}) } };
+  } catch {
+    return DEFAULT_VIEW;
+  }
+}
 const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "svg"];
 
 const DEFAULT_TOOL_SETTINGS: ToolSettings = {
@@ -79,7 +105,7 @@ interface Toast {
   kind: "ok" | "error";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes";
 
 const PANEL_IDS = ["textures", "tool", "layers", "colors", "history"];
 
@@ -93,7 +119,12 @@ export default function App() {
     setSettingsState(s);
     saveSettings(s);
   }, []);
-  useEffect(() => applyTheme(settings), [settings]);
+  const [themesVersion, setThemesVersion] = useState(0);
+  const [themesDir, setThemesDir] = useState<string | null>(null);
+  useEffect(() => applyTheme(settings), [settings, themesVersion]);
+  // En mode "Auto", on suit les changements clair/sombre de Windows.
+  useEffect(() => onSystemThemeChange(() => applyTheme(settings)), [settings]);
+
   useEffect(() => {
     if (isDesktop) getCurrentWebview().setZoom(settings.uiScale / 100).catch(() => {});
   }, [settings.uiScale]);
@@ -119,6 +150,17 @@ export default function App() {
   const [adjust, setAdjust] = useState<Adjustments>(NEUTRAL);
   const [zoom, setZoom] = useState(1);
   const [fitSignal, setFitSignal] = useState(0);
+  const [view, setViewState] = useState<ViewPrefs>(loadView);
+  const setView = useCallback((v: Partial<ViewPrefs>) => {
+    setViewState((old) => {
+      const next = { ...old, ...v, guides: { ...old.guides, ...(v.guides ?? {}) } };
+      localStorage.setItem(VIEW_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  const toggleGuide = (k: keyof Guides) => setView({ guides: { ...view.guides, [k]: !view.guides[k] } });
+  const [uvLayout, setUvLayout] = useState<{ layout: UvLayout; flipY: boolean } | null>(null);
+  const onUvLayout = useCallback((layout: UvLayout | null, flipY: boolean) => setUvLayout(layout ? { layout, flipY } : null), []);
 
   const [dialog, setDialog] = useState<DialogName>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -135,6 +177,35 @@ export default function App() {
     setToasts((t) => [...t, { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 3500);
   }, []);
+
+  /** Lit les thèmes perso (fichiers JSON) depuis le dossier de l'appli. */
+  const reloadThemes = useCallback(async () => {
+    if (!isDesktop) return;
+    try {
+      const dir = await appDataDir("themes");
+      setThemesDir(dir);
+      let files = await listFiles(dir, "json");
+      if (!files.length) {
+        // Un exemple pour montrer le format aux utilisateurs.
+        const example = { ...BUILTIN_THEMES.find((t) => t.id === "hybrid")!, id: "exemple", name: "Exemple (à modifier)" };
+        await writeTexture(joinPath(dir, "exemple.json"), new TextEncoder().encode(themeToJson(example)), false);
+        files = await listFiles(dir, "json");
+      }
+      const loaded: Theme[] = [];
+      for (const f of files) {
+        try {
+          const t = parseTheme(new TextDecoder().decode(await readFile(f.path)), f.name);
+          loaded.push({ ...t, path: f.path });
+        } catch (e) {
+          notify(`Thème ignoré (${f.name}.json) : ${e instanceof Error ? e.message : e}`, "error");
+        }
+      }
+      setUserThemes(loaded);
+      setThemesVersion((v) => v + 1);
+    } catch {
+      /* pas bloquant */
+    }
+  }, [notify]);
 
   const setToolSetting = useCallback((patch: Partial<ToolSettings>) => setToolSettings((s) => ({ ...s, ...patch })), []);
 
@@ -186,6 +257,8 @@ export default function App() {
     if (!isDesktop) return;
     const started = Date.now();
     (async () => {
+      setBootStatus("Chargement des thèmes…");
+      await reloadThemes();
       setBootStatus("Recherche du mod TextureReplacer…");
       const ok = await connectMod(modPath || DEFAULT_MOD_PATH);
       setBootStatus("Recherche de travail non enregistré…");
@@ -532,8 +605,8 @@ export default function App() {
   // ---------- thème ----------
 
   const toggleLightDark = useCallback(() => {
-    const current = THEMES.find((t) => t.id === settings.theme);
-    setSettings({ ...settings, theme: current?.dark ? "light" : "dark" });
+    const dark = activeTheme(settings).base === "dark";
+    setSettings({ ...settings, themeMode: "fixed", theme: dark ? "light" : "dark" });
   }, [settings, setSettings]);
 
   // ---------- raccourcis clavier ----------
@@ -564,6 +637,7 @@ export default function App() {
         else if (k === "x") doc?.copy(true);
         else if (k === "g") doc?.addGroup();
         else if (k === "e") doc?.mergeDown();
+        else if (k === "u") setView({ guides: { ...view.guides, uv: !view.guides.uv } });
         else if (k === "backspace" || k === "delete") doc?.fillSelection(toolSettings.color2);
         else return;
         e.preventDefault();
@@ -588,6 +662,11 @@ export default function App() {
         e.preventDefault();
         return;
       }
+      if (k === "f2" || k === "f3" || k === "f4") {
+        setView({ mode: k === "f2" ? "2d" : k === "f3" ? "3d" : "split" });
+        e.preventDefault();
+        return;
+      }
       const toolHit = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (toolHit) setTool(toolHit.id);
       else if (k === "[") setToolSetting({ size: Math.max(1, Math.round(toolSettings.size / 1.2)) });
@@ -596,7 +675,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark]);
+  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView]);
 
   // ---------- panneaux du dock ----------
 
@@ -667,6 +746,25 @@ export default function App() {
       items: [
         { label: "Ajuster à la fenêtre", shortcut: "Ctrl+0", onClick: () => setFitSignal((n) => n + 1), disabled: !doc },
         { separator: true },
+        { label: "Vue 2D", shortcut: "F2", checked: view.mode === "2d", onClick: () => setView({ mode: "2d" }) },
+        { label: "Vue 3D", shortcut: "F3", checked: view.mode === "3d", onClick: () => setView({ mode: "3d" }) },
+        { label: "2D + 3D côte à côte", shortcut: "F4", checked: view.mode === "split", onClick: () => setView({ mode: "split" }) },
+        {
+          label: "Repères",
+          submenu: [
+            { label: "Centre", checked: view.guides.center, onClick: () => toggleGuide("center") },
+            { label: "Tiers", checked: view.guides.thirds, onClick: () => toggleGuide("thirds") },
+            { label: "Marges (5 %)", checked: view.guides.margin, onClick: () => toggleGuide("margin") },
+          ],
+        },
+        {
+          label: "UV",
+          submenu: [
+            { label: "Afficher le maillage UV", shortcut: "Ctrl+U", checked: view.guides.uv, onClick: () => toggleGuide("uv") },
+            { label: "Afficher les coutures", checked: view.guides.seams, onClick: () => toggleGuide("seams") },
+          ],
+        },
+        { separator: true },
         ...PANEL_IDS.map((id) => ({
           label: panels[id].title,
           checked: !dock.layout.hidden[id],
@@ -676,12 +774,21 @@ export default function App() {
         { separator: true },
         {
           label: "Thème",
-          submenu: THEMES.map((t) => ({
-            label: t.name,
-            checked: settings.theme === t.id,
-            onClick: () => setSettings({ ...settings, theme: t.id }),
-          })),
+          submenu: [
+            {
+              label: "Auto (suit Windows)",
+              checked: settings.themeMode === "system",
+              onClick: () => setSettings({ ...settings, themeMode: "system" }),
+            },
+            { separator: true },
+            ...THEMES.map((t) => ({
+              label: t.user ? `${t.name} ★` : t.name,
+              checked: settings.themeMode === "fixed" && settings.theme === t.id,
+              onClick: () => setSettings({ ...settings, themeMode: "fixed", theme: t.id }),
+            })),
+          ],
         },
+        { label: "Éditeur de thèmes…", onClick: () => setDialog("themes") },
         { label: "Basculer clair / sombre", shortcut: "Ctrl+Maj+L", onClick: toggleLightDark },
       ],
     },
@@ -740,7 +847,7 @@ export default function App() {
     );
   }
 
-  const isDark = THEMES.find((t) => t.id === settings.theme)?.dark ?? true;
+  const isDark = activeTheme(settings).base === "dark";
 
   return (
     <div className="app">
@@ -810,17 +917,47 @@ export default function App() {
                 {doc.dirty ? " •" : ""}
                 {doc.projectPath && <span className="muted small"> · projet : {doc.projectPath}</span>}
                 {doc.filePath && <span className="muted small"> · texture : {doc.filePath}</span>}
+                <span className="view-switch">
+                  {(["2d", "3d", "split"] as ViewMode[]).map((m) => (
+                    <button key={m} className={view.mode === m ? "active-btn" : ""} onClick={() => setView({ mode: m })}>
+                      {m === "2d" ? "2D" : m === "3d" ? "3D" : "2D + 3D"}
+                    </button>
+                  ))}
+                </span>
               </div>
-              <CanvasView
-                doc={doc}
-                tool={tool}
-                settings={toolSettings}
-                preview={adjust}
-                onPickColor={(color) => setToolSetting({ color })}
-                fitSignal={fitSignal}
-                zoom={zoom}
-                setZoom={setZoom}
-              />
+<div className="view-split">
+                {view.mode !== "3d" && (
+                  <div className="pane">
+                  <CanvasView
+                    doc={doc}
+                    tool={tool}
+                    settings={toolSettings}
+                    preview={adjust}
+                    onPickColor={(color) => setToolSetting({ color })}
+                    fitSignal={fitSignal}
+                    zoom={zoom}
+                    setZoom={setZoom}
+                    guides={view.guides}
+                    uv={uvLayout}
+                  />
+                  </div>
+                )}
+                {view.mode !== "2d" && (
+                  <div className="pane">
+                    <Suspense fallback={<div className="welcome muted">Chargement de la vue 3D…</div>}>
+                      <Viewer3D
+                        doc={doc}
+                        tool={tool}
+                        toolSettings={toolSettings}
+                        meshesDir={mod?.meshesDir ?? null}
+                        onPickColor={(color) => setToolSetting({ color })}
+                        onUvLayout={onUvLayout}
+                        notify={notify}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <div className="welcome">
@@ -912,7 +1049,23 @@ export default function App() {
         />
       )}
       {dialog === "settings" && (
-        <SettingsDialog value={settings} onChange={setSettings} onResetLayout={dock.reset} onClose={() => setDialog(null)} />
+        <SettingsDialog
+          value={settings}
+          onChange={setSettings}
+          onResetLayout={dock.reset}
+          onOpenThemeEditor={() => setDialog("themes")}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "themes" && (
+        <ThemeEditor
+          settings={settings}
+          setSettings={setSettings}
+          themesDir={themesDir}
+          reload={reloadThemes}
+          notify={notify}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "backups" && (
         <BackupsDialog

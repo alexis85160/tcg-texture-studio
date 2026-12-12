@@ -1,0 +1,646 @@
+// Vue 3D : affiche la texture en cours d'édition sur un modèle, en temps réel,
+// et permet de peindre directement sur le modèle.
+
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import { joinPath, listFiles, readFile, writeTexture, type FileEntry } from "../lib/api";
+import type { EditorDocument, Tool, ToolSettings } from "../lib/editor";
+import { analyzeUv, BUILTIN_MODELS, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
+
+export interface ViewerSettings {
+  model: string;
+  env: "studio" | "none" | "custom";
+  envIntensity: number;
+  exposure: number;
+  background: "env" | "color";
+  bgColor: string;
+  sunAzimuth: number;
+  sunElevation: number;
+  sunIntensity: number;
+  sunColor: string;
+  ambient: number;
+  shadows: boolean;
+  grid: boolean;
+  wireframe: boolean;
+  seams: boolean;
+  roughness: number;
+  metalness: number;
+  tint: string;
+  doubleSide: boolean;
+  autoRotate: boolean;
+  paint: boolean;
+  uvOffsetX: number;
+  uvOffsetY: number;
+  uvScale: number;
+  uvRotation: number;
+}
+
+const DEFAULTS: ViewerSettings = {
+  model: "card",
+  env: "studio",
+  envIntensity: 1,
+  exposure: 1,
+  background: "color",
+  bgColor: "#24262d",
+  sunAzimuth: 45,
+  sunElevation: 50,
+  sunIntensity: 1.6,
+  sunColor: "#fff4e0",
+  ambient: 0.35,
+  shadows: true,
+  grid: true,
+  wireframe: false,
+  seams: false,
+  roughness: 0.55,
+  metalness: 0,
+  tint: "#ffffff",
+  doubleSide: true,
+  autoRotate: false,
+  paint: false,
+  uvOffsetX: 0,
+  uvOffsetY: 0,
+  uvScale: 1,
+  uvRotation: 0,
+};
+
+const KEY = "ttsu.viewer3d";
+const PAINTABLE: Tool[] = ["brush", "pencil", "airbrush", "eraser", "clone", "stamp", "blur", "sharpen", "dodge", "burn", "fill", "picker"];
+
+interface Props {
+  doc: EditorDocument;
+  tool: Tool;
+  toolSettings: ToolSettings;
+  meshesDir: string | null;
+  onPickColor: (hex: string) => void;
+  onUvLayout: (layout: UvLayout | null, flipY: boolean) => void;
+  notify: (text: string, kind?: "ok" | "error") => void;
+}
+
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickColor, onUvLayout, notify }: Props) {
+  const [vs, setVs] = useState<ViewerSettings>(() => {
+    try {
+      const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
+      // Un modèle importé n'est pas conservé entre deux sessions.
+      if (saved.model === "custom") saved.model = DEFAULTS.model;
+      return saved;
+    } catch {
+      return DEFAULTS;
+    }
+  });
+  const set = (patch: Partial<ViewerSettings>) => setVs((v) => ({ ...v, ...patch }));
+  useEffect(() => localStorage.setItem(KEY, JSON.stringify(vs)), [vs]);
+
+  const [panel, setPanel] = useState<null | "scene" | "material" | "uv">(null);
+  const [modMeshes, setModMeshes] = useState<FileEntry[]>([]);
+  const [custom, setCustom] = useState<ModelInfo | null>(null);
+  const [triangles, setTriangles] = useState(0);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const hdrRef = useRef<HTMLInputElement>(null);
+
+  // Objets three.js gardés entre les rendus.
+  const three = useRef<{
+    renderer: THREE.WebGLRenderer;
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    controls: OrbitControls;
+    pmrem: THREE.PMREMGenerator;
+    studioEnv: THREE.Texture;
+    customEnv: THREE.Texture | null;
+    sun: THREE.DirectionalLight;
+    hemi: THREE.HemisphereLight;
+    grid: THREE.GridHelper;
+    ground: THREE.Mesh;
+    texCanvas: HTMLCanvasElement;
+    texture: THREE.CanvasTexture;
+    material: THREE.MeshStandardMaterial;
+    model: ModelInfo | null;
+    seamLines: THREE.LineSegments[];
+    requestRender: () => void;
+  } | null>(null);
+
+  // ---------- création de la scène ----------
+
+  useEffect(() => {
+    const host = hostRef.current!;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+    camera.position.set(0.6, 0.5, 2.4);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0, 0);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const studioEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x404050, 0.35);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = sun.shadow.camera.bottom = -2;
+    sun.shadow.camera.right = sun.shadow.camera.top = 2;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun, sun.target);
+
+    const grid = new THREE.GridHelper(4, 20, 0x888888, 0x555555);
+    grid.position.y = -0.9;
+    scene.add(grid);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.3 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.9;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const texCanvas = document.createElement("canvas");
+    const texture = new THREE.CanvasTexture(texCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    texture.center.set(0.5, 0.5);
+    const material = new THREE.MeshStandardMaterial({ map: texture, transparent: true, alphaTest: 0.01 });
+
+    let needsRender = true;
+    const requestRender = () => (needsRender = true);
+    controls.addEventListener("change", requestRender);
+
+    const resize = () => {
+      const w = host.clientWidth || 1;
+      const h = host.clientHeight || 1;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      requestRender();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(host);
+    resize();
+
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const moving = controls.update();
+      if (needsRender || moving || controls.autoRotate) {
+        renderer.render(scene, camera);
+        needsRender = false;
+      }
+    };
+    loop();
+
+    three.current = {
+      renderer,
+      scene,
+      camera,
+      controls,
+      pmrem,
+      studioEnv,
+      customEnv: null,
+      sun,
+      hemi,
+      grid,
+      ground,
+      texCanvas,
+      texture,
+      material,
+      model: null,
+      seamLines: [],
+      requestRender,
+    };
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      controls.dispose();
+      pmrem.dispose();
+      texture.dispose();
+      material.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+      three.current = null;
+    };
+  }, []);
+
+  // ---------- texture en direct depuis le document ----------
+
+  useEffect(() => {
+    const t = three.current!;
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const c = t.texCanvas;
+        if (c.width !== doc.width || c.height !== doc.height) {
+          c.width = doc.width;
+          c.height = doc.height;
+          t.texture.dispose();
+        }
+        doc.render(c.getContext("2d")!);
+        t.texture.needsUpdate = true;
+        t.requestRender();
+      });
+    };
+    update();
+    const off = doc.subscribe(update);
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+    };
+  }, [doc]);
+
+  // ---------- modèles ----------
+
+  useEffect(() => {
+    if (!meshesDir) return setModMeshes([]);
+    listFiles(meshesDir, "obj").then(setModMeshes).catch(() => setModMeshes([]));
+  }, [meshesDir]);
+
+  useEffect(() => {
+    const t = three.current!;
+    let info: ModelInfo;
+    if (vs.model === "custom" && custom) info = custom;
+    else if (vs.model === "custom" || vs.model.startsWith("mod:")) {
+      if (!vs.model.startsWith("mod:")) return;
+      const path = vs.model.slice(4);
+      let cancelled = false;
+      readFile(path)
+        .then((bytes) => loadModel(bytes.slice().buffer as ArrayBuffer, path))
+        .then((m) => !cancelled && setCustom({ ...m }))
+        .then(() => !cancelled && set({ model: "custom" }))
+        .catch((e) => {
+          notify(`Modèle illisible : ${e instanceof Error ? e.message : e}`, "error");
+          set({ model: "card" });
+        });
+      return () => {
+        cancelled = true;
+      };
+    } else info = builtinModel(vs.model);
+
+    if (t.model) {
+      t.scene.remove(t.model.object);
+      t.seamLines.forEach((l) => l.parent?.remove(l));
+      t.seamLines = [];
+    }
+    normalize(info.object);
+    info.object.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.material = t.material;
+        m.castShadow = true;
+        m.receiveShadow = true;
+      }
+    });
+    t.scene.add(info.object);
+    t.model = info;
+    t.texture.flipY = info.flipY;
+    t.texture.needsUpdate = true;
+
+    // Pose le sol sous le modèle et recadre la caméra.
+    const box = new THREE.Box3().setFromObject(info.object);
+    t.grid.position.y = t.ground.position.y = box.min.y - 0.001;
+    t.controls.target.copy(box.getCenter(new THREE.Vector3()));
+    t.controls.update();
+
+    const layout = analyzeUv(info.object);
+    setTriangles(layout.triangles);
+    for (const s of layout.seams3d) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
+      const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xff3366, depthTest: false }));
+      line.renderOrder = 10;
+      s.mesh.add(line);
+      t.seamLines.push(line);
+    }
+    onUvLayout(layout, info.flipY);
+    t.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs.model, custom]);
+
+  useEffect(() => () => onUvLayout(null, true), [onUvLayout]);
+
+  // ---------- éclairage, matériau, affichage ----------
+
+  useEffect(() => {
+    const t = three.current!;
+    const env = vs.env === "studio" ? t.studioEnv : vs.env === "custom" ? t.customEnv : null;
+    t.scene.environment = env;
+    t.scene.environmentIntensity = vs.envIntensity;
+    t.scene.background = vs.background === "env" && env ? env : new THREE.Color(vs.bgColor);
+    t.renderer.toneMappingExposure = vs.exposure;
+
+    const az = THREE.MathUtils.degToRad(vs.sunAzimuth);
+    const el = THREE.MathUtils.degToRad(vs.sunElevation);
+    t.sun.position.set(Math.cos(el) * Math.sin(az) * 4, Math.sin(el) * 4, Math.cos(el) * Math.cos(az) * 4);
+    t.sun.intensity = vs.sunIntensity;
+    t.sun.color.set(vs.sunColor);
+    t.sun.castShadow = vs.shadows;
+    t.ground.visible = vs.shadows;
+    t.hemi.intensity = vs.ambient;
+    t.grid.visible = vs.grid;
+
+    t.material.roughness = vs.roughness;
+    t.material.metalness = vs.metalness;
+    t.material.color.set(vs.tint);
+    t.material.wireframe = vs.wireframe;
+    t.material.side = vs.doubleSide ? THREE.DoubleSide : THREE.FrontSide;
+    t.material.needsUpdate = true;
+
+    t.texture.offset.set(vs.uvOffsetX, vs.uvOffsetY);
+    t.texture.repeat.set(vs.uvScale, vs.uvScale);
+    t.texture.rotation = THREE.MathUtils.degToRad(vs.uvRotation);
+
+    t.seamLines.forEach((l) => (l.visible = vs.seams));
+    t.controls.autoRotate = vs.autoRotate;
+
+    // En mode peinture, le clic gauche peint : on tourne avec le clic droit.
+    t.controls.mouseButtons = vs.paint
+      ? { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    t.requestRender();
+  }, [vs]);
+
+  // ---------- peinture sur le modèle ----------
+
+  const painting = useRef<{ last: { x: number; y: number } | null } | null>(null);
+
+  const hitToDoc = (e: React.PointerEvent): { x: number; y: number } | null => {
+    const t = three.current!;
+    if (!t.model) return null;
+    const rect = t.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, t.camera);
+    const hit = ray.intersectObject(t.model.object, true)[0];
+    if (!hit?.uv) return null;
+    // Les UV affichées passent par la transformation de texture (décalage, échelle, rotation).
+    t.texture.updateMatrix();
+    const uv = hit.uv.clone().applyMatrix3(t.texture.matrix);
+    const u = uv.x - Math.floor(uv.x);
+    const v = uv.y - Math.floor(uv.y);
+    return { x: u * doc.width, y: (t.model.flipY ? 1 - v : v) * doc.height };
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!vs.paint || e.button !== 0 || !PAINTABLE.includes(tool)) return;
+    const p = hitToDoc(e);
+    if (!p) return;
+    (e.target as Element).setPointerCapture(e.pointerId);
+    if (tool === "clone" && e.altKey) return doc.setCloneSource(p.x, p.y);
+    if (tool === "picker" || e.altKey) {
+      const hex = doc.pickColor(p.x, p.y);
+      if (hex) onPickColor(hex);
+      return;
+    }
+    painting.current = { last: p };
+    doc.pointerDown(tool, p.x, p.y, toolSettings, { shift: e.shiftKey });
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const st = painting.current;
+    if (!st) return;
+    const p = hitToDoc(e);
+    if (!p) {
+      st.last = null;
+      return;
+    }
+    // Saut dans la texture (couture UV ou sortie du modèle) : on ne relie pas les points.
+    const jump = !st.last || Math.hypot(p.x - st.last.x, p.y - st.last.y) > Math.max(doc.width, doc.height) * 0.15;
+    if (jump) doc.breakStroke(p.x, p.y);
+    doc.pointerMove(tool, p.x, p.y, toolSettings, { shift: e.shiftKey });
+    st.last = p;
+  };
+
+  const onPointerUp = () => {
+    if (!painting.current) return;
+    painting.current = null;
+    doc.pointerUp(tool);
+  };
+
+  // ---------- actions ----------
+
+  const importModel = async (file: File) => {
+    try {
+      const m = await loadModel(await file.arrayBuffer(), file.name);
+      setCustom(m);
+      set({ model: "custom" });
+    } catch (e) {
+      notify(`Import impossible : ${e instanceof Error ? e.message : e}`, "error");
+    }
+  };
+
+  const importHdr = async (file: File) => {
+    const t = three.current!;
+    const url = URL.createObjectURL(file);
+    try {
+      const tex = await new HDRLoader().loadAsync(url);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      t.customEnv = t.pmrem.fromEquirectangular(tex).texture;
+      tex.dispose();
+      set({ env: "custom", background: "env" });
+      // Force la mise à jour même si env valait déjà "custom".
+      setVs((v) => ({ ...v }));
+    } catch (e) {
+      notify(`HDR illisible : ${e instanceof Error ? e.message : e}`, "error");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const screenshot = async () => {
+    const t = three.current!;
+    t.renderer.render(t.scene, t.camera);
+    const blob = await new Promise<Blob | null>((r) => t.renderer.domElement.toBlob(r, "image/png"));
+    if (!blob) return;
+    const path = await saveDialog({ title: "Capture de la vue 3D", defaultPath: `${doc.name}_3d.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
+    if (!path) return;
+    await writeTexture(path, new Uint8Array(await blob.arrayBuffer()), false)
+      .then(() => notify("Capture enregistrée."))
+      .catch((e) => notify(String(e), "error"));
+  };
+
+  /** Applique le réglage UV (décalage, échelle, rotation) directement aux UV du modèle. */
+  const bakeUv = () => {
+    const t = three.current!;
+    if (!t.model) return;
+    t.texture.updateMatrix();
+    const m = t.texture.matrix;
+    const v = new THREE.Vector2();
+    t.model.object.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const uv = mesh.isMesh ? (mesh.geometry.attributes.uv as THREE.BufferAttribute | undefined) : undefined;
+      if (!uv) return;
+      for (let i = 0; i < uv.count; i++) {
+        v.set(uv.getX(i), uv.getY(i)).applyMatrix3(m);
+        uv.setXY(i, v.x, v.y);
+      }
+      uv.needsUpdate = true;
+    });
+    set({ uvOffsetX: 0, uvOffsetY: 0, uvScale: 1, uvRotation: 0 });
+    onUvLayout(analyzeUv(t.model.object), t.model.flipY);
+    notify("UV du modèle modifiées. Exporte le modèle en OBJ pour l'utiliser dans le jeu.");
+  };
+
+  const exportObj = async () => {
+    const t = three.current!;
+    if (!t.model) return;
+    const text = new OBJExporter().parse(t.model.object);
+    const suggested = `${doc.name}_Mesh.obj`;
+    const path = meshesDir
+      ? await saveDialog({ title: "Exporter le modèle (OBJ)", defaultPath: joinPath(meshesDir, suggested), filters: [{ name: "OBJ", extensions: ["obj"] }] })
+      : await saveDialog({ title: "Exporter le modèle (OBJ)", defaultPath: suggested, filters: [{ name: "OBJ", extensions: ["obj"] }] });
+    if (!path) return;
+    await writeTexture(path, new TextEncoder().encode(text), true)
+      .then(() => notify("Modèle exporté en OBJ."))
+      .catch((e) => notify(String(e), "error"));
+  };
+
+  const resetCamera = () => {
+    const t = three.current!;
+    t.camera.position.set(0.6, 0.5, 2.4);
+    if (t.model) t.controls.target.copy(new THREE.Box3().setFromObject(t.model.object).getCenter(new THREE.Vector3()));
+    t.controls.update();
+    t.requestRender();
+  };
+
+  const range = (key: keyof ViewerSettings, label: string, min: number, max: number, step = 1, unit = "") => (
+    <label className="slider">
+      <span>
+        {label} {Number(vs[key]).toFixed(step < 1 ? 2 : 0)}
+        {unit}
+      </span>
+      <input type="range" min={min} max={max} step={step} value={vs[key] as number} onChange={(e) => set({ [key]: Number(e.target.value) })} />
+    </label>
+  );
+  const check = (key: keyof ViewerSettings, label: string) => (
+    <label className="check">
+      <input type="checkbox" checked={vs[key] as boolean} onChange={(e) => set({ [key]: e.target.checked })} /> {label}
+    </label>
+  );
+
+  return (
+    <div className="viewer3d">
+      <div className="v3d-bar">
+        <select value={vs.model.startsWith("mod:") ? "custom" : vs.model} onChange={(e) => set({ model: e.target.value })} title="Modèle">
+          <optgroup label="Formes intégrées">
+            {BUILTIN_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </optgroup>
+          {modMeshes.length > 0 && (
+            <optgroup label="Meshes du mod (objects_meshes)">
+              {modMeshes.map((f) => (
+                <option key={f.path} value={`mod:${f.path}`}>
+                  {f.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {custom && <option value="custom">Importé : {custom.name}</option>}
+        </select>
+        <button onClick={() => fileRef.current?.click()} title="Importer un modèle OBJ, GLB, GLTF ou FBX">Importer…</button>
+        <button className={vs.paint ? "active-btn" : ""} onClick={() => set({ paint: !vs.paint })} title="Peindre sur le modèle avec l'outil actif (clic droit pour tourner)">
+          🖌 Peindre
+        </button>
+        <span className="grow" />
+        <button className={panel === "scene" ? "active-btn" : ""} onClick={() => setPanel(panel === "scene" ? null : "scene")}>Scène</button>
+        <button className={panel === "material" ? "active-btn" : ""} onClick={() => setPanel(panel === "material" ? null : "material")}>Matériau</button>
+        <button className={panel === "uv" ? "active-btn" : ""} onClick={() => setPanel(panel === "uv" ? null : "uv")}>UV</button>
+        <button onClick={resetCamera} title="Recadrer">⌖</button>
+        <button onClick={screenshot} title="Capture PNG">📷</button>
+        <input ref={fileRef} type="file" accept=".obj,.glb,.gltf,.fbx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importModel(f); }} />
+        <input ref={hdrRef} type="file" accept=".hdr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importHdr(f); }} />
+      </div>
+      <div className="v3d-body">
+      <div
+        ref={hostRef}
+        className={`v3d-canvas ${vs.paint && PAINTABLE.includes(tool) ? "painting" : ""}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+      {vs.paint && !PAINTABLE.includes(tool) && <div className="v3d-hint">Choisis un pinceau, la gomme, le clone, le flou, le remplissage… pour peindre en 3D.</div>}
+      <div className="v3d-info">{triangles.toLocaleString("fr-FR")} triangles{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
+
+      {panel && (
+        <div className="v3d-panel">
+          {panel === "scene" && (
+            <>
+              <h3>Environnement</h3>
+              <select value={vs.env} onChange={(e) => set({ env: e.target.value as ViewerSettings["env"] })}>
+                <option value="studio">Studio (HDR intégré)</option>
+                <option value="custom" disabled={!three.current?.customEnv}>HDR importé</option>
+                <option value="none">Aucun</option>
+              </select>
+              <button onClick={() => hdrRef.current?.click()}>Importer un HDR…</button>
+              {range("envIntensity", "Intensité", 0, 3, 0.05)}
+              {range("exposure", "Exposition", 0.2, 3, 0.05)}
+              <div className="row gap-s">
+                <select value={vs.background} onChange={(e) => set({ background: e.target.value as ViewerSettings["background"] })}>
+                  <option value="color">Fond uni</option>
+                  <option value="env">Fond HDR</option>
+                </select>
+                <input type="color" value={vs.bgColor} onChange={(e) => set({ bgColor: e.target.value })} />
+              </div>
+              <h3>Soleil</h3>
+              {range("sunAzimuth", "Direction", 0, 360, 1, "°")}
+              {range("sunElevation", "Hauteur", 5, 90, 1, "°")}
+              {range("sunIntensity", "Intensité", 0, 5, 0.05)}
+              <label className="te-color">
+                <input type="color" value={vs.sunColor} onChange={(e) => set({ sunColor: e.target.value })} /> Couleur du soleil
+              </label>
+              {range("ambient", "Lumière ambiante", 0, 2, 0.05)}
+              {check("shadows", "Ombres")}
+              {check("grid", "Grille")}
+              {check("autoRotate", "Rotation automatique")}
+            </>
+          )}
+          {panel === "material" && (
+            <>
+              <h3>Matériau</h3>
+              {range("roughness", "Rugosité", 0, 1, 0.01)}
+              {range("metalness", "Métal", 0, 1, 0.01)}
+              <label className="te-color">
+                <input type="color" value={vs.tint} onChange={(e) => set({ tint: e.target.value })} /> Teinte
+              </label>
+              {check("doubleSide", "Afficher les deux faces")}
+              {check("wireframe", "Fil de fer")}
+            </>
+          )}
+          {panel === "uv" && (
+            <>
+              <h3>UV</h3>
+              {check("seams", "Afficher les coutures sur le modèle")}
+              <p className="muted small">Le maillage UV s'affiche sur l'image 2D (menu Affichage &gt; UV).</p>
+              {range("uvOffsetX", "Décalage U", -1, 1, 0.01)}
+              {range("uvOffsetY", "Décalage V", -1, 1, 0.01)}
+              {range("uvScale", "Échelle", 0.1, 4, 0.01)}
+              {range("uvRotation", "Rotation", -180, 180, 1, "°")}
+              <div className="btn-grid">
+                <button onClick={() => set({ uvOffsetX: 0, uvOffsetY: 0, uvScale: 1, uvRotation: 0 })}>Réinitialiser</button>
+                <button onClick={bakeUv}>Appliquer aux UV</button>
+              </div>
+              <button onClick={exportObj}>Exporter le modèle en OBJ…</button>
+              <p className="muted small">L'OBJ exporté peut être placé dans objects_meshes (nom de l'asset + « _Mesh »).</p>
+            </>
+          )}
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
