@@ -166,19 +166,28 @@ export function AdjustPanel({ doc, value, set }: AdjustProps) {
 }
 
 export function HistoryPanel({ doc }: { doc: EditorDocument }) {
-  const labels = doc.historyLabels;
+  const past = doc.historyLabels;
+  const future = doc.redoLabels;
+  const mb = doc.historyBytes / 1024 / 1024;
   return (
     <section className="section">
       <div className="section-head">
-        <h3>Historique</h3>
+        <span className="muted small">
+          {past.length + future.length} étape{past.length + future.length > 1 ? "s" : ""} · {mb < 1 ? "<1" : Math.round(mb)} Mo
+        </span>
         <div className="row gap-s">
           <button className="icon" title="Annuler (Ctrl+Z)" disabled={!doc.canUndo} onClick={() => doc.undo()}>↶</button>
           <button className="icon" title="Rétablir (Ctrl+Y)" disabled={!doc.canRedo} onClick={() => doc.redo()}>↷</button>
         </div>
       </div>
       <ol className="history">
-        {labels.slice(-12).map((l, i, arr) => (
-          <li key={labels.length - arr.length + i} className={i === arr.length - 1 ? "active" : ""}>
+        {past.map((l, i) => (
+          <li key={`p${i}`} className={i === past.length - 1 ? "active" : ""} onClick={() => doc.jumpTo(i)} title="Revenir à cette étape">
+            {l}
+          </li>
+        ))}
+        {future.map((l, i) => (
+          <li key={`f${i}`} className="future" onClick={() => doc.jumpTo(past.length + i)} title="Rétablir jusqu'à cette étape">
             {l}
           </li>
         ))}

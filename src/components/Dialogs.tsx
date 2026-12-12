@@ -1,6 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState, type ReactNode } from "react";
 import { detectGame, isDesktop } from "../lib/api";
+import { ACCENTS, THEMES, type Settings } from "../lib/settings";
+import { fileUrl, listBackups, restoreBackup, deleteAppFile, type BackupEntry, type FileEntry } from "../lib/api";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) {
   useEffect(() => {
@@ -261,6 +264,222 @@ export function ResizeDialog({
         <button className="primary" disabled={w < 1 || h < 1 || w > 8192 || h > 8192} onClick={() => onResize(w, h)}>
           Redimensionner
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- paramètres ----------
+
+
+export function SettingsDialog({
+  value,
+  onChange,
+  onResetLayout,
+  onClose,
+}: {
+  value: Settings;
+  onChange: (s: Settings) => void;
+  onResetLayout: () => void;
+  onClose: () => void;
+}) {
+  const set = (patch: Partial<Settings>) => onChange({ ...value, ...patch });
+  return (
+    <Modal title="Paramètres" onClose={onClose}>
+      <div className="field">
+        <span>Thème</span>
+        <div className="theme-grid">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              className={`theme-tile ${value.theme === t.id ? "active" : ""}`}
+              onClick={() => set({ theme: t.id })}
+              style={{ background: t.vars.panel, color: t.vars.text, borderColor: value.theme === t.id ? value.accent : t.vars.line }}
+            >
+              <span className="theme-swatch" style={{ background: t.vars.bg }} />
+              {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Couleur d'accent</span>
+        <div className="row gap-s">
+          {ACCENTS.map((c) => (
+            <button
+              key={c}
+              className={`swatch big ${value.accent === c ? "active" : ""}`}
+              style={{ background: c }}
+              onClick={() => set({ accent: c })}
+              title={c}
+            />
+          ))}
+          <input type="color" value={value.accent} onChange={(e) => set({ accent: e.target.value })} title="Couleur personnalisée" />
+        </div>
+      </div>
+      <label className="slider">
+        <span>Taille de l'interface {value.uiScale} %</span>
+        <input type="range" min={75} max={150} step={5} value={value.uiScale} onChange={(e) => set({ uiScale: Number(e.target.value) })} />
+      </label>
+      <label className="field">
+        <span>Sauvegarde automatique</span>
+        <select value={value.autosaveMinutes} onChange={(e) => set({ autosaveMinutes: Number(e.target.value) })}>
+          <option value={0}>Désactivée</option>
+          <option value={1}>Toutes les minutes</option>
+          <option value={2}>Toutes les 2 minutes</option>
+          <option value={5}>Toutes les 5 minutes</option>
+          <option value={10}>Toutes les 10 minutes</option>
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={value.backups} onChange={(e) => set({ backups: e.target.checked })} /> Garder une copie de
+        l'ancienne version avant d'écraser un fichier
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={value.splash} onChange={(e) => set({ splash: e.target.checked })} /> Afficher l'écran de
+        démarrage
+      </label>
+      <div className="modal-actions">
+        <button onClick={onResetLayout}>Réinitialiser la disposition des panneaux</button>
+        <span className="grow" />
+        <button className="primary" onClick={onClose}>
+          Fermer
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- sauvegardes (backups) ----------
+
+
+function formatDate(ms: number) {
+  return new Date(ms).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "medium" });
+}
+
+export function BackupsDialog({
+  onOpen,
+  onRestored,
+  onClose,
+  notify,
+}: {
+  onOpen: (b: BackupEntry) => void;
+  onRestored: () => void;
+  onClose: () => void;
+  notify: (text: string, kind?: "ok" | "error") => void;
+}) {
+  const [items, setItems] = useState<BackupEntry[] | null>(null);
+  const [query, setQuery] = useState("");
+  const load = () => listBackups().then(setItems).catch((e) => notify(String(e), "error"));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const filtered = (items ?? []).filter((b) => !query || b.name.toLowerCase().includes(query.toLowerCase()));
+
+  return (
+    <Modal title="Sauvegardes des fichiers écrasés" onClose={onClose}>
+      <p className="muted small">
+        Chaque fois qu'un fichier est remplacé, son ancienne version est copiée ici. « Restaurer » la remet à sa place (la
+        version actuelle est elle-même sauvegardée avant).
+      </p>
+      <input className="search" placeholder="Filtrer par nom…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="backup-list">
+        {items === null && <p className="muted small">Chargement…</p>}
+        {items !== null && filtered.length === 0 && <p className="muted small">Aucune sauvegarde.</p>}
+        {filtered.map((b) => (
+          <div key={b.path} className="backup-row">
+            <div className="thumb checker small-thumb">
+              {/\.png$/i.test(b.name) ? <img src={fileUrl(b.path)} alt="" loading="lazy" /> : <span>📄</span>}
+            </div>
+            <div className="grow backup-info">
+              <strong>{b.name}</strong>
+              <span className="muted small">{formatDate(b.created)}</span>
+              <span className="muted small ellipsis" title={b.original}>
+                {b.original || "Emplacement d'origine inconnu"}
+              </span>
+            </div>
+            <div className="row gap-s">
+              <button onClick={() => onOpen(b)}>Ouvrir</button>
+              <button
+                disabled={!b.original}
+                onClick={async () => {
+                  try {
+                    await restoreBackup(b.path, b.original);
+                    notify(`${b.name} restauré. Appuie sur F5 dans le jeu.`);
+                    onRestored();
+                    load();
+                  } catch (e) {
+                    notify(String(e), "error");
+                  }
+                }}
+              >
+                Restaurer
+              </button>
+              <button
+                className="icon danger"
+                title="Supprimer cette sauvegarde"
+                onClick={async () => {
+                  await deleteAppFile(b.dir).catch((e) => notify(String(e), "error"));
+                  load();
+                }}
+              >
+                🗑
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="modal-actions">
+        {items && items[0] && <button onClick={() => revealItemInDir(items[0].dir)}>Ouvrir le dossier</button>}
+        <span className="grow" />
+        <button className="primary" onClick={onClose}>
+          Fermer
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- récupération des sauvegardes automatiques ----------
+
+export function RecoveryDialog({
+  items,
+  onRecover,
+  onDiscard,
+  onClose,
+}: {
+  items: FileEntry[];
+  onRecover: (f: FileEntry) => void;
+  onDiscard: (f: FileEntry) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title="Travail non enregistré retrouvé" onClose={onClose}>
+      <p className="muted">
+        L'appli s'est fermée alors que ces documents avaient des modifications non enregistrées. Tu peux les récupérer.
+      </p>
+      <div className="backup-list">
+        {items.length === 0 && <p className="muted small">Rien à récupérer.</p>}
+        {items.map((f) => (
+          <div key={f.path} className="backup-row">
+            <div className="grow backup-info">
+              <strong>{f.name.replace(/__[a-z0-9]+$/i, "")}</strong>
+              <span className="muted small">Sauvegardé automatiquement le {formatDate(f.modified)}</span>
+            </div>
+            <div className="row gap-s">
+              <button className="primary" onClick={() => onRecover(f)}>
+                Récupérer
+              </button>
+              <button className="icon danger" title="Supprimer" onClick={() => onDiscard(f)}>
+                🗑
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <button onClick={onClose}>Plus tard</button>
       </div>
     </Modal>
   );

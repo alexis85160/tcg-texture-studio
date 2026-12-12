@@ -225,59 +225,230 @@ fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
         .map_err(|e| format!("Lecture impossible de {path} : {e}"))
 }
 
-/// Écrit un PNG. Si un fichier existe déjà, il est d'abord copié dans
-/// `%APPDATA%/com.ttsu.studio/backups/<horodatage>/`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupEntry {
+    /// Dossier de la sauvegarde (un par écriture).
+    dir: String,
+    /// Fichier sauvegardé.
+    path: String,
+    /// Emplacement d'origine du fichier.
+    original: String,
+    name: String,
+    /// Date en millisecondes.
+    created: u64,
+    size: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileEntry {
+    path: String,
+    name: String,
+    size: u64,
+    modified: u64,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn app_dir(app: &tauri::AppHandle, sub: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(sub);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Copie `target` dans `backups/<horodatage>/` avec un `meta.json` qui retient
+/// d'où vient le fichier, pour pouvoir le restaurer.
+fn backup_file(app: &tauri::AppHandle, target: &Path) -> Result<String, String> {
+    let mut stamp = now_ms();
+    let root = app_dir(app, "backups")?;
+    let mut dir = root.join(stamp.to_string());
+    while dir.exists() {
+        stamp += 1;
+        dir = root.join(stamp.to_string());
+    }
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dest = dir.join(target.file_name().unwrap_or_default());
+    fs::copy(target, &dest).map_err(|e| e.to_string())?;
+    let meta = serde_json::json!({ "original": to_string(target), "created": stamp });
+    fs::write(dir.join("meta.json"), meta.to_string()).map_err(|e| e.to_string())?;
+    Ok(to_string(&dest))
+}
+
+fn header(request: &tauri::ipc::Request, name: &str) -> Option<String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode)
+}
+
+/// Écrit un fichier (PNG, projet…). Le corps de la requête contient les octets,
+/// l'en-tête `path` la destination. Si le fichier existe déjà et que l'en-tête
+/// `backup` ne vaut pas `0`, l'ancienne version est d'abord sauvegardée.
 /// Renvoie le chemin de la sauvegarde, s'il y en a une.
 #[tauri::command]
 fn write_texture(
     app: tauri::AppHandle,
     request: tauri::ipc::Request,
 ) -> Result<Option<String>, String> {
-    let path = request
-        .headers()
-        .get("path")
-        .and_then(|v| v.to_str().ok())
-        .map(percent_decode)
-        .ok_or_else(|| "Chemin de destination manquant.".to_string())?;
+    let path = header(&request, "path").ok_or_else(|| "Chemin de destination manquant.".to_string())?;
+    let want_backup = header(&request, "backup").map(|v| v != "0").unwrap_or(true);
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Données de l'image manquantes.".into());
+        return Err("Données du fichier manquantes.".into());
     };
     let target = PathBuf::from(&path);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    let mut backup: Option<String> = None;
-    if target.is_file() {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let dir = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("backups")
-            .join(stamp.to_string());
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let dest = dir.join(target.file_name().unwrap_or_default());
-        fs::copy(&target, &dest).map_err(|e| e.to_string())?;
-        backup = Some(to_string(&dest));
-    }
+    let backup = if want_backup && target.is_file() {
+        Some(backup_file(&app, &target)?)
+    } else {
+        None
+    };
 
-    fs::write(&target, bytes).map_err(|e| format!("Écriture impossible de {path} : {e}"))?;
+    // Écriture dans un fichier temporaire puis renommage : un plantage en
+    // pleine écriture ne laisse jamais un fichier à moitié écrit.
+    let tmp = target.with_extension("ttsu-tmp");
+    fs::write(&tmp, bytes).map_err(|e| format!("Écriture impossible de {path} : {e}"))?;
+    fs::rename(&tmp, &target).map_err(|e| format!("Écriture impossible de {path} : {e}"))?;
     Ok(backup)
 }
 
 #[tauri::command]
 fn backups_dir(app: tauri::AppHandle) -> Result<String, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("backups");
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(to_string(&dir))
+    app_dir(&app, "backups").map(|d| to_string(&d))
+}
+
+/// Dossier de données de l'appli (`autosave`, `backups`…), créé au besoin.
+#[tauri::command]
+fn app_data_dir(app: tauri::AppHandle, sub: String) -> Result<String, String> {
+    if sub.contains("..") {
+        return Err("Sous-dossier invalide.".into());
+    }
+    app_dir(&app, &sub).map(|d| to_string(&d))
+}
+
+#[tauri::command]
+fn list_backups(app: tauri::AppHandle) -> Result<Vec<BackupEntry>, String> {
+    let root = app_dir(&app, "backups")?;
+    let mut out = vec![];
+    for dir in fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+        let dir = dir.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let meta: serde_json::Value = fs::read_to_string(dir.join("meta.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        let created = meta["created"].as_u64().unwrap_or_else(|| {
+            dir.file_name()
+                .and_then(|n| n.to_string_lossy().parse::<u64>().ok())
+                .map(|n| if n < 10_000_000_000 { n * 1000 } else { n })
+                .unwrap_or(0)
+        });
+        let Ok(files) = fs::read_dir(&dir) else { continue };
+        for f in files.flatten() {
+            let p = f.path();
+            if p.file_name().map(|n| n == "meta.json").unwrap_or(true) || !p.is_file() {
+                continue;
+            }
+            out.push(BackupEntry {
+                dir: to_string(&dir),
+                name: p.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                original: meta["original"].as_str().unwrap_or_default().to_string(),
+                size: f.metadata().map(|m| m.len()).unwrap_or(0),
+                path: to_string(&p),
+                created,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.created.cmp(&a.created));
+    Ok(out)
+}
+
+/// Remet une sauvegarde à sa place. La version actuelle est sauvegardée avant.
+#[tauri::command]
+fn restore_backup(app: tauri::AppHandle, path: String, original: String) -> Result<(), String> {
+    let src = PathBuf::from(&path);
+    let root = app_dir(&app, "backups")?;
+    if !src.starts_with(&root) || !src.is_file() {
+        return Err("Sauvegarde introuvable.".into());
+    }
+    let target = PathBuf::from(&original);
+    if original.is_empty() {
+        return Err("Emplacement d'origine inconnu pour cette sauvegarde.".into());
+    }
+    if target.is_file() {
+        backup_file(&app, &target)?;
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::copy(&src, &target).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Supprime une sauvegarde ou une sauvegarde automatique (uniquement dans le dossier de l'appli).
+#[tauri::command]
+fn delete_app_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let p = PathBuf::from(&path);
+    if !p.starts_with(&root) || path.contains("..") {
+        return Err("Suppression refusée hors du dossier de l'appli.".into());
+    }
+    if p.is_dir() {
+        fs::remove_dir_all(&p).map_err(|e| e.to_string())
+    } else if p.is_file() {
+        fs::remove_file(&p).map_err(|e| e.to_string())
+    } else {
+        Ok(())
+    }
+}
+
+/// Liste les fichiers d'un dossier ayant l'extension donnée (sans récursion).
+#[tauri::command]
+fn list_files(dir: String, ext: String) -> Result<Vec<FileEntry>, String> {
+    let root = PathBuf::from(&dir);
+    if !root.is_dir() {
+        return Ok(vec![]);
+    }
+    let mut out = vec![];
+    for f in fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+        let p = f.path();
+        let ok = p
+            .extension()
+            .map(|e| e.to_string_lossy().eq_ignore_ascii_case(&ext))
+            .unwrap_or(false);
+        if !ok || !p.is_file() {
+            continue;
+        }
+        let meta = f.metadata().ok();
+        out.push(FileEntry {
+            name: p.file_stem().unwrap_or_default().to_string_lossy().to_string(),
+            path: to_string(&p),
+            size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+            modified: meta
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0),
+        });
+    }
+    out.sort_by(|a, b| b.modified.cmp(&a.modified));
+    Ok(out)
+}
+
+#[tauri::command]
+fn file_exists(path: String) -> bool {
+    Path::new(&path).is_file()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -291,7 +462,13 @@ pub fn run() {
             list_textures,
             read_file,
             write_texture,
-            backups_dir
+            backups_dir,
+            app_data_dir,
+            list_backups,
+            restore_backup,
+            delete_app_file,
+            list_files,
+            file_exists
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

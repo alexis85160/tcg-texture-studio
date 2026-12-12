@@ -3,7 +3,23 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (étape 1)
+## Ce que fait la version actuelle (0.2.0)
+
+**Fondation (Phase 1)**
+
+- Écran de démarrage, barre de menus (Fichier, Édition, Affichage, Outils).
+- Système de dock : chaque panneau se glisse par son titre vers la gauche ou la droite, se replie
+  (double-clic), se masque et se réaffiche par le menu Affichage. Les colonnes se redimensionnent.
+  La disposition est mémorisée.
+- Thèmes Sombre, Clair, Minuit, Booster, Boutique et Contraste élevé, couleur d'accent au choix,
+  taille de l'interface de 75 à 150 %.
+- Projets `.ttsu` qui gardent tous les calques : nouveau, ouvrir, enregistrer, enregistrer sous,
+  projets récents.
+- Sauvegarde automatique (toutes les 1 à 10 minutes) et récupération au lancement suivant.
+- Sauvegardes (backups) de chaque fichier écrasé, avec une fenêtre pour les retrouver et les restaurer.
+- Annuler et rétablir sans limite de nombre d'étapes, historique cliquable.
+
+**Éditeur 2D et mod**
 
 - Trouve le dossier `BepInEx\plugins\TextureReplacer` du jeu (détection Steam ou choix manuel).
 - Liste toutes les textures PNG de `objects_textures` avec aperçus, recherche et filtre par dossier.
@@ -23,8 +39,10 @@
 | Alt + clic | Pipette depuis n'importe quel outil |
 | Espace + glisser, molette | Déplacer et zoomer la vue |
 | Ctrl+Z / Ctrl+Y | Annuler / rétablir |
-| Ctrl+S / Ctrl+Maj+S | Enregistrer dans le mod / enregistrer sous |
-| Ctrl+N / Ctrl+O / Ctrl+0 | Nouvelle texture / importer / ajuster la vue |
+| Ctrl+S | Enregistrer dans le mod (et mettre à jour le projet s'il existe) |
+| Ctrl+Alt+S / Ctrl+Maj+S | Enregistrer le projet / enregistrer le projet sous |
+| Ctrl+N / Ctrl+O / Ctrl+I | Nouveau projet / ouvrir / importer une image |
+| Ctrl+0 / Ctrl+, / Ctrl+Maj+L | Ajuster la vue / paramètres / basculer clair-sombre |
 
 ## Installer
 
@@ -45,7 +63,4 @@ Technos : [Tauri 2](https://tauri.app) (Rust) pour l'accès aux fichiers, React 
 
 ## Feuille de route
 
-1. **Fondations et éditeur 2D** (cette version)
-2. Aperçu 3D et peinture directe sur les modèles du jeu
-3. Projets, packs de mods partageables et synchronisation avec le jeu
-4. IA, plugins et scripting, puis marketplace et collaboration
+Voir [ROADMAP.md](ROADMAP.md) pour les 15 phases et leur état.

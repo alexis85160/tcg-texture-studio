@@ -32,9 +32,34 @@ export async function readFile(path: string): Promise<Uint8Array> {
 }
 
 /** Écrit un PNG et renvoie le chemin de la sauvegarde de l'ancien fichier, s'il y en avait un. */
-export function writeTexture(path: string, bytes: Uint8Array) {
-  return invoke<string | null>("write_texture", bytes, { headers: { path: encodeURIComponent(path) } });
+export function writeTexture(path: string, bytes: Uint8Array, backup = true) {
+  return invoke<string | null>("write_texture", bytes, {
+    headers: { path: encodeURIComponent(path), backup: backup ? "1" : "0" },
+  });
 }
+
+export interface BackupEntry {
+  dir: string;
+  path: string;
+  original: string;
+  name: string;
+  created: number;
+  size: number;
+}
+
+export interface FileEntry {
+  path: string;
+  name: string;
+  size: number;
+  modified: number;
+}
+
+export const appDataDir = (sub: string) => invoke<string>("app_data_dir", { sub });
+export const listBackups = () => invoke<BackupEntry[]>("list_backups");
+export const restoreBackup = (path: string, original: string) => invoke<void>("restore_backup", { path, original });
+export const deleteAppFile = (path: string) => invoke<void>("delete_app_file", { path });
+export const listFiles = (dir: string, ext: string) => invoke<FileEntry[]>("list_files", { dir, ext });
+export const fileExists = (path: string) => invoke<boolean>("file_exists", { path });
 
 /** URL utilisable dans une balise <img> pour afficher un fichier local. */
 export function fileUrl(path: string, version?: number) {

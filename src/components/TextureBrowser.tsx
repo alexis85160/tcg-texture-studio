@@ -37,9 +37,9 @@ export default function TextureBrowser({ textures, loading, activePath, onOpen, 
   }, [textures, query, folder]);
 
   return (
-    <aside className="panel browser">
+    <div className="browser">
       <div className="panel-head">
-        <h2>Textures du mod</h2>
+        <span className="muted small">objects_textures</span>
         <div className="row gap-s">
           <button className="icon" title="Actualiser la liste" onClick={onRefresh}>⟳</button>
           <button className="icon" title="Ouvrir le dossier dans l'Explorateur" onClick={onReveal}>📂</button>
@@ -85,6 +85,6 @@ export default function TextureBrowser({ textures, loading, activePath, onOpen, 
           </p>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

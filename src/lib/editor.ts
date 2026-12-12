@@ -57,7 +57,6 @@ export interface Adjustments {
   hue: number;
 }
 
-const MAX_HISTORY = 60;
 let nextId = 1;
 const newId = () => `l${nextId++}`;
 
@@ -91,6 +90,12 @@ export class EditorDocument {
   filePath: string | null = null;
   name: string;
   dirty = false;
+  /** Chemin du projet `.ttsu`, s'il a été enregistré comme projet. */
+  projectPath: string | null = null;
+  /** Identifiant de session, utilisé pour nommer la sauvegarde automatique. */
+  readonly sessionId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  /** Augmente à chaque modification : sert à savoir s'il faut une sauvegarde automatique. */
+  changeCount = 0;
 
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
@@ -192,7 +197,6 @@ export class EditorDocument {
   /** Enregistre l'état courant comme nouvelle étape. */
   private pushHistory(label: string) {
     this.undoStack.push(this.snapshot(label));
-    if (this.undoStack.length > MAX_HISTORY) this.undoStack.shift();
     this.redoStack = [];
   }
 
@@ -205,6 +209,7 @@ export class EditorDocument {
   private commit(label: string) {
     this.pushHistory(label);
     this.dirty = true;
+    this.changeCount++;
     this.emit();
   }
 
@@ -228,6 +233,7 @@ export class EditorDocument {
     });
     this.activeId = entry.activeId;
     this.dirty = true;
+    this.changeCount++;
     this.emit();
   }
 
@@ -237,8 +243,38 @@ export class EditorDocument {
   get canRedo() {
     return this.redoStack.length > 0;
   }
+  /** Étapes passées (la dernière est l'état courant). */
   get historyLabels() {
     return this.undoStack.map((e) => e.label);
+  }
+  /** Étapes annulées qu'on peut rétablir, de la plus proche à la plus lointaine. */
+  get redoLabels() {
+    return [...this.redoStack].reverse().map((e) => e.label);
+  }
+
+  /**
+   * Revient à l'étape `index` de l'historique complet (étapes passées puis
+   * étapes annulées). Pas de limite de nombre d'étapes.
+   */
+  jumpTo(index: number) {
+    const current = this.undoStack.length - 1;
+    if (index === current || index < 0) return;
+    if (index < current) {
+      for (let i = current; i > index; i--) this.redoStack.push(this.undoStack.pop()!);
+      this.restore(this.undoStack[this.undoStack.length - 1]);
+    } else {
+      for (let i = current; i < index && this.redoStack.length; i++) this.undoStack.push(this.redoStack.pop()!);
+      this.restore(this.undoStack[this.undoStack.length - 1]);
+    }
+  }
+
+  /** Mémoire approximative utilisée par l'historique, en octets. */
+  get historyBytes() {
+    const seen = new Set<ImageData>();
+    for (const e of [...this.undoStack, ...this.redoStack]) e.layers.forEach((l) => seen.add(l.version));
+    let total = 0;
+    seen.forEach((v) => (total += v.data.byteLength));
+    return total;
   }
 
   undo() {
@@ -475,6 +511,66 @@ export class EditorDocument {
     this.emit();
   }
 
+  markProjectSaved(path: string) {
+    this.projectPath = path;
+    this.dirty = false;
+    this.emit();
+  }
+
+  // ---------- projet .ttsu ----------
+
+  /** Sérialise le document (tous les calques) au format projet `.ttsu` (JSON). */
+  toProject(): Uint8Array {
+    const project: ProjectFile = {
+      format: "ttsu-project",
+      version: 1,
+      app: "TCG Texture Studio Ultimate",
+      savedAt: new Date().toISOString(),
+      name: this.name,
+      width: this.width,
+      height: this.height,
+      texturePath: this.filePath,
+      activeIndex: Math.max(0, this.layers.findIndex((l) => l.id === this.activeId)),
+      layers: this.layers.map((l) => ({
+        name: l.name,
+        visible: l.visible,
+        opacity: l.opacity,
+        blend: l.blend,
+        png: l.canvas.toDataURL("image/png"),
+      })),
+    };
+    return new TextEncoder().encode(JSON.stringify(project));
+  }
+
+  static async fromProject(bytes: Uint8Array, projectPath: string | null): Promise<EditorDocument> {
+    let p: ProjectFile;
+    try {
+      p = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw new Error("Ce fichier n'est pas un projet TTSU valide.");
+    }
+    if (p.format !== "ttsu-project" || !Array.isArray(p.layers) || !p.layers.length) {
+      throw new Error("Ce fichier n'est pas un projet TTSU valide.");
+    }
+    if (p.version > 1) throw new Error("Ce projet vient d'une version plus récente de l'appli.");
+    const doc = new EditorDocument(p.width, p.height, p.name);
+    for (const l of p.layers) {
+      const layer = doc.createLayer(l.name);
+      Object.assign(layer, { visible: l.visible, opacity: l.opacity, blend: l.blend });
+      const blob = await (await fetch(l.png)).blob();
+      const img = await createImageBitmap(blob);
+      const c = ctx2d(layer.canvas);
+      c.drawImage(img, 0, 0);
+      layer.version = c.getImageData(0, 0, doc.width, doc.height);
+      doc.layers.push(layer);
+    }
+    doc.activeId = doc.layers[Math.min(p.activeIndex ?? 0, doc.layers.length - 1)].id;
+    doc.filePath = p.texturePath ?? null;
+    doc.projectPath = projectPath;
+    doc.pushHistory("Ouverture du projet");
+    return doc;
+  }
+
   // ---------- outils ----------
 
   private strokeOpacity = 1;
@@ -681,6 +777,19 @@ export class EditorDocument {
     this.activeId = layer.id;
     this.commitPixels(layer, "Texte");
   }
+}
+
+export interface ProjectFile {
+  format: "ttsu-project";
+  version: number;
+  app: string;
+  savedAt: string;
+  name: string;
+  width: number;
+  height: number;
+  texturePath: string | null;
+  activeIndex: number;
+  layers: { name: string; visible: boolean; opacity: number; blend: BlendMode; png: string }[];
 }
 
 export function isNeutral(a: Adjustments) {
