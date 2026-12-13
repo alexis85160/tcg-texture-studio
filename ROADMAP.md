@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.20.0.
+Mise à jour : 13 décembre 2026, version 0.21.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -205,6 +205,7 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 
 Ajouts qui n'étaient pas prévus au départ :
 
+- Avancement du mod dans l'onglet Jeu (à faire / déjà moddées), nettoyage automatique des sauvegardes, fenêtre « Quoi de neuf » (0.21).
 - Versions précédentes d'une texture avec comparaison avant / après, pastille « jeu ouvert », relecture automatique d'une texture modifiée par un autre logiciel (0.20).
 - Barre de titre intégrée (sans la barre blanche de Windows) et gestionnaire de textures à onglets Mod / Jeu, favoris, menu clic droit (0.8).
 - Nouveau projet à partir d'une texture d'origine du jeu, avec son vrai modèle 3D (0.7).

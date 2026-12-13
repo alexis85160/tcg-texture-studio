@@ -43,6 +43,7 @@ import {
   reloadGame,
   gameRunning,
   saveTemp,
+  pruneBackups,
   toggleTexture,
   joinPath,
   listFiles,
@@ -63,6 +64,7 @@ import { faceRect } from "./lib/faces";
 import { FacesPanel } from "./components/FacesPanel";
 import { AiDialog, type AiTool } from "./components/AiDialog";
 import { EffectsDialog } from "./components/EffectsDialog";
+import { WhatsNewDialog } from "./components/WhatsNew";
 import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import {
   activeTheme,
@@ -130,7 +132,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -225,6 +227,8 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogName>(null);
   /** Pack .zip glissé dans la fenêtre, ouvert dans l'installateur. */
   const [dropZip, setDropZip] = useState<string | null>(null);
+  /** Version utilisée avant la mise à jour (pour « Quoi de neuf »). */
+  const [newsSince, setNewsSince] = useState<string | null>(null);
   /** Texture dont on regarde les versions précédentes (sinon : toutes les sauvegardes). */
   const [historyFor, setHistoryFor] = useState<TextureEntry | null>(null);
   const [aiTool, setAiTool] = useState<AiTool>("generate");
@@ -373,6 +377,15 @@ export default function App() {
       } catch {
         /* pas bloquant */
       }
+      // Ménage des vieilles sauvegardes selon les paramètres (silencieux).
+      const keep = settings.backupKeep ?? 20;
+      const days = settings.backupMaxDays ?? 0;
+      if (keep || days) pruneBackups(keep, days).catch(() => {});
+      // Nouvelle version depuis le dernier lancement ? (pas au tout premier lancement)
+      const prevVersion = settings.seenVersion ?? (localStorage.getItem(SESSION_KEY) ? "0.0.0" : undefined);
+      const showNews = !!prevVersion && prevVersion !== __APP_VERSION__;
+      if (settings.seenVersion !== __APP_VERSION__) setSettings({ ...settings, seenVersion: __APP_VERSION__ });
+      setNewsSince(prevVersion ?? null);
       setBootStatus("Prêt");
       const minimum = settings.splash ? 1400 : 0;
       setTimeout(() => {
@@ -381,6 +394,7 @@ export default function App() {
           setBooting(false);
           if (!ok) setSetupOpen(true);
           else if (found.length) setDialog("recovery");
+          else if (showNews) setDialog("whatsnew");
           else if (settings.restoreSession !== false) {
             // Reprend là où on s'était arrêté (fichier toujours présent).
             const last = localStorage.getItem(SESSION_KEY);
@@ -1384,6 +1398,7 @@ export default function App() {
         { label: "Vérifier le mod…", shortcut: "Ctrl+Maj+V", onClick: () => (mod ? setDialog("check") : setSetupOpen(true)) },
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
+        { label: "Quoi de neuf…", onClick: () => setDialog("whatsnew") },
       ],
     },
   ];
@@ -1673,6 +1688,8 @@ export default function App() {
         <BackupsDialog
           notify={notify}
           forTexture={historyFor}
+          keep={settings.backupKeep ?? 20}
+          maxDays={settings.backupMaxDays ?? 0}
           onClose={() => {
             setDialog(null);
             setHistoryFor(null);
@@ -1702,6 +1719,7 @@ export default function App() {
       {dialog === "generator" && (
         <GeneratorDialog doc={doc} uv={uvLayout} onCreate={createGenerated} onClose={() => setDialog(null)} />
       )}
+      {dialog === "whatsnew" && <WhatsNewDialog since={newsSince ?? undefined} onClose={() => setDialog(null)} />}
       {dialog === "effects" && doc && <EffectsDialog doc={doc} initial={fxInitial} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === "ai" && (
         <AiDialog

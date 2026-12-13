@@ -1,0 +1,53 @@
+// Nouveautés montrées dans « Quoi de neuf » après une mise à jour (les plus récentes d'abord).
+
+export interface Release {
+  version: string;
+  title: string;
+  items: string[];
+}
+
+export const CHANGELOG: Release[] = [
+  {
+    version: "0.21.0",
+    title: "Avancement du mod et ménage",
+    items: [
+      "Onglet Jeu : filtres « À faire » et « Déjà moddées », et barre d'avancement (par famille de textures).",
+      "Nettoyage automatique des vieilles sauvegardes : nombre de versions gardées par texture et âge maximum, dans les paramètres.",
+      "Fenêtre des sauvegardes : place occupée et bouton « Nettoyer ».",
+      "Cette fenêtre « Quoi de neuf » après chaque mise à jour (menu Outils pour la revoir).",
+    ],
+  },
+  {
+    version: "0.20.0",
+    title: "Suivi des textures et des packs",
+    items: [
+      "Packs installés : activer ou désactiver un pack entier en un clic.",
+      "Versions précédentes d'une texture (clic droit) avec comparaison et restauration.",
+      "Pastille « Jeu ouvert / Jeu fermé » dans la barre d'état.",
+      "Une texture modifiée dans un autre logiciel est relue toute seule.",
+    ],
+  },
+  {
+    version: "0.19.0",
+    title: "Confort au quotidien",
+    items: [
+      "Recharger les textures dans le jeu depuis l'appli (Ctrl+Maj+R), ou automatiquement après Ctrl+S.",
+      "Désactiver une texture sans la supprimer (clic droit, badge OFF).",
+      "Glisser un pack .zip dans la fenêtre pour l'installer.",
+      "Traitement par lot : export, renommage et ON / OFF.",
+    ],
+  },
+  {
+    version: "0.18.0",
+    title: "Effets en 1 clic",
+    items: ["24 effets (holo, or, chrome, usé, brûlé, manga, pixel art…) avec aperçu en direct, menu Effets ou Ctrl+Maj+E."],
+  },
+];
+
+/** Compare deux versions « 1.2.3 ». */
+export function newer(a: string, b: string) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}

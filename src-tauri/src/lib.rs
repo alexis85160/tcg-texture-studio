@@ -347,7 +347,57 @@ fn app_data_dir(app: tauri::AppHandle, sub: String) -> Result<String, String> {
 
 #[tauri::command]
 fn list_backups(app: tauri::AppHandle) -> Result<Vec<BackupEntry>, String> {
-    let root = app_dir(&app, "backups")?;
+    collect_backups(&app)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PruneResult {
+    removed: usize,
+    freed: u64,
+    kept: usize,
+    kept_bytes: u64,
+}
+
+/// Supprime les vieilles sauvegardes : au-delà de `keep` versions par fichier, ou plus vieilles
+/// que `max_days` jours (0 = sans limite). La plus récente de chaque fichier est toujours gardée.
+/// `dry_run` : ne supprime rien, renvoie seulement les chiffres.
+#[tauri::command]
+fn prune_backups(app: tauri::AppHandle, keep: usize, max_days: u64, dry_run: bool) -> Result<PruneResult, String> {
+    let all = collect_backups(&app)?; // du plus récent au plus ancien
+    let limit = if max_days > 0 { now_ms().saturating_sub(max_days * 86_400_000) } else { 0 };
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut res = PruneResult { removed: 0, freed: 0, kept: 0, kept_bytes: 0 };
+    let mut doomed = std::collections::HashSet::new();
+    for b in &all {
+        let key = if b.original.is_empty() { b.path.to_lowercase() } else { b.original.to_lowercase().trim_end_matches(".off").to_string() };
+        let n = seen.entry(key).or_insert(0);
+        *n += 1;
+        let too_many = keep > 0 && *n > keep;
+        let too_old = *n > 1 && limit > 0 && b.created < limit;
+        if too_many || too_old {
+            res.removed += 1;
+            res.freed += b.size;
+            doomed.insert(b.dir.clone());
+        } else {
+            res.kept += 1;
+            res.kept_bytes += b.size;
+        }
+    }
+    if !dry_run {
+        let root = app_dir(&app, "backups")?;
+        for d in doomed {
+            let dir = PathBuf::from(&d);
+            if dir.starts_with(&root) {
+                let _ = fs::remove_dir_all(dir);
+            }
+        }
+    }
+    Ok(res)
+}
+
+fn collect_backups(app: &tauri::AppHandle) -> Result<Vec<BackupEntry>, String> {
+    let root = app_dir(app, "backups")?;
     let mut out = vec![];
     for dir in fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
         let dir = dir.path();
@@ -929,7 +979,8 @@ pub fn run() {
             toggle_texture,
             game_running,
             reload_game,
-            save_temp
+            save_temp,
+            prune_backups
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

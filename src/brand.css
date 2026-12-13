@@ -2699,3 +2699,42 @@ button:has(> svg) {
 .pack-row.installed.off strong {
   color: var(--muted);
 }
+.mod-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mod-progress-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+.mod-progress-bar > div {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-2, var(--accent)), var(--accent));
+  transition: width var(--t-med, 0.2s);
+}
+.whatsnew {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.whatsnew h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--accent);
+}
+.whatsnew ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}

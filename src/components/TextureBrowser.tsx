@@ -550,6 +550,7 @@ function GameTab({
   const [hideTech, setHideTech] = useState(true);
   const [favOnly, setFavOnly] = useState(false);
   const [category, setCategory] = useState("");
+  const [modState, setModState] = useState<"" | "todo" | "done">("");
   const [shown, setShown] = useState(PAGE);
 
   const load = useCallback(
@@ -606,13 +607,25 @@ function GameTab({
         (!hideTech || !TECH_MAP.test(t.name)) &&
         (!favOnly || favs.has(t.name)) &&
         (!category || catOf(t.name) === category) &&
+        (!modState || modByName.has(t.name.toLowerCase()) === (modState === "done")) &&
         (!q || t.name.toLowerCase().includes(q) || t.models.some((m) => m.toLowerCase().includes(q))),
     );
     if (sort === "size") out.sort((a, b) => b.size - a.size);
     return out;
-  }, [list, query, withModel, hideTech, favOnly, favs, category, sort]);
+  }, [list, query, withModel, hideTech, favOnly, favs, category, sort, modState, modByName]);
 
-  useEffect(() => setShown(PAGE), [query, withModel, hideTech, favOnly, category]);
+  // Avancement : combien de textures de la sélection (sans le filtre moddées / à faire) sont déjà dans le mod.
+  const progress = useMemo(() => {
+    if (!list) return null;
+    const scope = list.filter(
+      (t) => (!withModel || t.hasModel) && (!hideTech || !TECH_MAP.test(t.name)) && (!category || catOf(t.name) === category),
+    );
+    const done = scope.filter((t) => modByName.has(t.name.toLowerCase())).length;
+    return { done, total: scope.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, withModel, hideTech, category, modByName]);
+
+  useEffect(() => setShown(PAGE), [query, withModel, hideTech, favOnly, category, modState]);
 
   if (!root) {
     return (
@@ -670,6 +683,25 @@ function GameTab({
             </option>
           ))}
         </select>
+      )}
+      <div className="seg">
+        <button className={modState === "" ? "chip on" : "chip"} onClick={() => setModState("")}>Toutes</button>
+        <button className={modState === "todo" ? "chip on" : "chip"} onClick={() => setModState("todo")} title="Textures que ton mod ne remplace pas encore">
+          À faire
+        </button>
+        <button className={modState === "done" ? "chip on" : "chip"} onClick={() => setModState("done")} title="Textures déjà remplacées par ton mod">
+          Déjà moddées
+        </button>
+      </div>
+      {progress && progress.total > 0 && (
+        <div className="mod-progress" title={`${progress.done} texture(s) sur ${progress.total} déjà remplacées par ton mod${category ? ` dans la famille ${category}` : ""}`}>
+          <div className="mod-progress-bar">
+            <div style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+          </div>
+          <span className="muted tiny">
+            {progress.done} / {progress.total} moddées{category ? ` · ${category}` : ""}
+          </span>
+        </div>
       )}
       <label className="row gap-s small">
         <input type="checkbox" checked={hideTech} onChange={(e) => setHideTech(e.target.checked)} />

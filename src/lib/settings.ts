@@ -187,6 +187,12 @@ export interface Settings {
   autoReloadGame?: boolean;
   /** Touche de rechargement de TextureReplacer (F5 par défaut). */
   gameReloadKey?: string;
+  /** Versions gardées par fichier dans les sauvegardes (0 = toutes). */
+  backupKeep?: number;
+  /** Sauvegardes plus vieilles que ce nombre de jours supprimées (0 = jamais). */
+  backupMaxDays?: number;
+  /** Dernière version de l'appli vue (pour « Quoi de neuf »). */
+  seenVersion?: string;
   /** Version du format des préférences (migrations). */
   v?: number;
 }

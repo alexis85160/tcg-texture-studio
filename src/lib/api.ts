@@ -249,3 +249,13 @@ export async function saveTemp(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   return invoke<string>("save_temp", bytes, { headers: { "x-name": encodeURIComponent(file.name) } });
 }
+
+export interface PruneResult {
+  removed: number;
+  freed: number;
+  kept: number;
+  keptBytes: number;
+}
+/** Nettoie les vieilles sauvegardes (`dryRun` : calcule seulement). */
+export const pruneBackups = (keep: number, maxDays: number, dryRun = false) =>
+  invoke<PruneResult>("prune_backups", { keep, maxDays, dryRun });

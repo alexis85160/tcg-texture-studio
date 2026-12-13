@@ -3,7 +3,7 @@ import { FileText, Palette, Star, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { detectGame, isDesktop } from "../lib/api";
 import { ACCENTS, THEMES, type Settings } from "../lib/settings";
-import { fileUrl, listBackups, restoreBackup, deleteAppFile, type BackupEntry, type FileEntry } from "../lib/api";
+import { fileUrl, listBackups, pruneBackups, restoreBackup, deleteAppFile, type BackupEntry, type FileEntry } from "../lib/api";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose?: () => void; wide?: boolean }) {
@@ -386,6 +386,28 @@ export function SettingsDialog({
         <input type="checkbox" checked={value.restoreSession !== false} onChange={(e) => set({ restoreSession: e.target.checked })} />{" "}
         Rouvrir la dernière texture au lancement
       </label>
+      <div className="row gap-s">
+        <label className="field grow">
+          <span>Versions gardées par texture</span>
+          <select value={value.backupKeep ?? 20} onChange={(e) => set({ backupKeep: Number(e.target.value) })}>
+            {[5, 10, 20, 50].map((n) => (
+              <option key={n} value={n}>
+                {n} dernières
+              </option>
+            ))}
+            <option value={0}>Toutes</option>
+          </select>
+        </label>
+        <label className="field grow">
+          <span>Supprimer les sauvegardes de plus de</span>
+          <select value={value.backupMaxDays ?? 0} onChange={(e) => set({ backupMaxDays: Number(e.target.value) })}>
+            <option value={0}>Jamais</option>
+            <option value={30}>30 jours</option>
+            <option value={90}>3 mois</option>
+            <option value={365}>1 an</option>
+          </select>
+        </label>
+      </div>
       <label className="check">
         <input type="checkbox" checked={!!value.autoReloadGame} onChange={(e) => set({ autoReloadGame: e.target.checked })} />{" "}
         Recharger dans le jeu après chaque Ctrl+S (expérimental : le jeu passe un instant au premier plan)
@@ -433,9 +455,14 @@ export function BackupsDialog({
   onClose,
   notify,
   forTexture,
+  keep = 20,
+  maxDays = 0,
 }: {
   /** Seulement les versions précédentes de cette texture du mod. */
   forTexture?: { path: string; name: string; modified?: number } | null;
+  /** Règles de nettoyage (paramètres). */
+  keep?: number;
+  maxDays?: number;
   onOpen: (b: BackupEntry) => void;
   onRestored: () => void;
   onClose: () => void;
@@ -443,7 +470,14 @@ export function BackupsDialog({
 }) {
   const [items, setItems] = useState<BackupEntry[] | null>(null);
   const [query, setQuery] = useState("");
-  const load = () => listBackups().then(setItems).catch((e) => notify(String(e), "error"));
+  const [usage, setUsage] = useState<{ total: number; bytes: number; removable: number; freeable: number } | null>(null);
+  const load = () => {
+    listBackups().then(setItems).catch((e) => notify(String(e), "error"));
+    Promise.all([pruneBackups(0, 0, true), pruneBackups(keep, maxDays, true)])
+      .then(([all, plan]) => setUsage({ total: all.kept, bytes: all.keptBytes, removable: plan.removed, freeable: plan.freed }))
+      .catch(() => {});
+  };
+  const mb = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1e3))} Ko`);
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -528,6 +562,28 @@ export function BackupsDialog({
       </div>
       <div className="modal-actions">
         {items && items[0] && <button onClick={() => revealItemInDir(items[0].dir)}>Ouvrir le dossier</button>}
+        {!forTexture && usage && (
+          <>
+            <span className="muted small">
+              {usage.total} sauvegarde(s), {mb(usage.bytes)}
+            </span>
+            <button
+              disabled={!usage.removable}
+              title={`Applique les règles des paramètres : ${keep ? `${keep} versions par texture` : "toutes les versions"}${maxDays ? `, ${maxDays} jours au plus` : ""}.`}
+              onClick={async () => {
+                try {
+                  const r = await pruneBackups(keep, maxDays);
+                  notify(`${r.removed} vieille(s) sauvegarde(s) supprimée(s), ${mb(r.freed)} libérés.`);
+                  load();
+                } catch (e) {
+                  notify(String(e), "error");
+                }
+              }}
+            >
+              Nettoyer{usage.removable ? ` (${usage.removable}, ${mb(usage.freeable)})` : ""}
+            </button>
+          </>
+        )}
         <span className="grow" />
         <button className="primary" onClick={onClose}>
           Fermer

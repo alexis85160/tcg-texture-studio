@@ -3,7 +3,17 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.20.0)
+## Ce que fait la version actuelle (0.21.0)
+
+**Avancement du mod et ménage (0.21)**
+
+- Onglet **Jeu** : filtres « À faire » (pas encore dans ton mod) et « Déjà moddées », avec une
+  barre d'avancement, pour la sélection ou pour une famille de textures (CardBox, CardBG…).
+- **Nettoyage des sauvegardes** : dans les paramètres, nombre de versions gardées par texture
+  (20 par défaut) et âge maximum. Le ménage se fait au lancement, et la fenêtre des sauvegardes
+  affiche la place occupée avec un bouton « Nettoyer ». La version la plus récente de chaque
+  texture est toujours gardée.
+- Fenêtre **Quoi de neuf** après chaque mise à jour (menu Outils pour la revoir).
 
 **Suivi des textures et des packs (0.20)**
 
