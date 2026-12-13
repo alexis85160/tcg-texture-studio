@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Gamepad2,
   HardDrive,
+  History,
   LayoutGrid,
   List,
   Package,
@@ -49,6 +50,8 @@ interface Props {
   onCheck?: () => void;
   /** Met en pause ou réactive une texture du mod (`.png` ↔ `.png.off`). */
   onToggle?: (t: TextureEntry) => void;
+  /** Versions précédentes (sauvegardes) d'une texture du mod. */
+  onHistory?: (t: TextureEntry) => void;
 }
 
 const SEV_RANK = { error: 0, warning: 1, info: 2 } as const;
@@ -375,7 +378,7 @@ function FavStar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
-function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame, issues, onCheck, onToggle }: Props & Shared & { findInGame: (n: string) => void }) {
+function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame, issues, onCheck, onToggle, onHistory }: Props & Shared & { findInGame: (n: string) => void }) {
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
   const [favOnly, setFavOnly] = useState(false);
@@ -432,6 +435,7 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
           onClick: () => onToggle?.(t),
           hidden: !onToggle,
         },
+        { label: "Versions précédentes…", icon: <History size={14} />, onClick: () => onHistory?.(t), hidden: !onHistory },
         { label: "Copier le nom", icon: <Clipboard size={14} />, onClick: () => copy(t.name) },
         { label: "Afficher dans l'Explorateur", icon: <FolderOpen size={14} />, onClick: () => reveal(t.path), hidden: !isDesktop },
       ],

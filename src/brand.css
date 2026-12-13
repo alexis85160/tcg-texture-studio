@@ -2639,3 +2639,63 @@ button:has(> svg) {
   min-width: 0;
   box-sizing: border-box;
 }
+.statusbar .game-state.ok {
+  color: #3ddc97;
+}
+.statusbar .game-state.off {
+  color: var(--muted);
+  cursor: default;
+}
+.backup-row.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.version-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.version-compare figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.version-compare .checker {
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.version-compare img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.version-compare figcaption {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.pack-row.installed {
+  gap: 10px;
+}
+.pack-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+.pack-dot.on {
+  background: #3ddc97;
+}
+.pack-dot.partial {
+  background: #ffb547;
+}
+.pack-row.installed.off strong {
+  color: var(--muted);
+}

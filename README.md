@@ -3,7 +3,21 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.19.0)
+## Ce que fait la version actuelle (0.20.0)
+
+**Suivi des textures et des packs (0.20)**
+
+- **Packs installés** (Fichier › Packs installés, ou 3e onglet de la fenêtre des packs) : chaque
+  pack installé depuis l'appli est retenu, avec son état. « Désactiver » met toutes ses textures en
+  pause d'un coup, « Activer » les remet.
+- **Versions précédentes** d'une texture : clic droit › « Versions précédentes… » (ou menu
+  Fichier). Comparaison côte à côte avec la version actuelle et restauration en un clic.
+- **Pastille « Jeu ouvert / Jeu fermé »** dans la barre d'état. Un clic quand le jeu est ouvert
+  recharge les textures.
+- **Texture modifiée ailleurs** (Photoshop, GIMP, restauration…) : en revenant dans l'appli, la
+  texture ouverte est relue toute seule si tu n'as rien changé. Sinon un message te prévient, et
+  Fichier › « Recharger depuis le disque » prend la nouvelle version.
+- Les textures désactivées ne partent plus dans un pack exporté.
 
 **Confort au quotidien (0.19)**
 

@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.19.0.
+Mise à jour : 13 décembre 2026, version 0.20.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -119,7 +119,7 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Glisser-déposer d'un pack dans la fenêtre | ✅ (0.19) |
 | Formats rar et 7z | ⏳ |
 | Activation ON / OFF d'une texture (clic droit ou en lot, fichier `.png.off`) | ✅ (0.19) |
-| Activation ON / OFF d'un pack entier | ⏳ |
+| Liste des packs installés et activation ON / OFF d'un pack entier | ✅ (0.20) |
 | Priorité entre packs, gestion des conflits | ⏳ |
 
 ## Phase 10 : marketplace ⚠️ pas commencée
@@ -205,6 +205,7 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 
 Ajouts qui n'étaient pas prévus au départ :
 
+- Versions précédentes d'une texture avec comparaison avant / après, pastille « jeu ouvert », relecture automatique d'une texture modifiée par un autre logiciel (0.20).
 - Barre de titre intégrée (sans la barre blanche de Windows) et gestionnaire de textures à onglets Mod / Jeu, favoris, menu clic droit (0.8).
 - Nouveau projet à partir d'une texture d'origine du jeu, avec son vrai modèle 3D (0.7).
 - Détection automatique des faces des modèles du jeu (0.4 à 0.6).

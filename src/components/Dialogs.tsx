@@ -432,7 +432,10 @@ export function BackupsDialog({
   onRestored,
   onClose,
   notify,
+  forTexture,
 }: {
+  /** Seulement les versions précédentes de cette texture du mod. */
+  forTexture?: { path: string; name: string; modified?: number } | null;
   onOpen: (b: BackupEntry) => void;
   onRestored: () => void;
   onClose: () => void;
@@ -445,20 +448,43 @@ export function BackupsDialog({
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const filtered = (items ?? []).filter((b) => !query || b.name.toLowerCase().includes(query.toLowerCase()));
+  const norm = (p: string) => p.toLowerCase().replace(/\.off$/, "");
+  const target = forTexture ? norm(forTexture.path) : null;
+  const filtered = (items ?? []).filter(
+    (b) => (!target || norm(b.original) === target) && (!query || b.name.toLowerCase().includes(query.toLowerCase())),
+  );
+  const [picked, setPicked] = useState<BackupEntry | null>(null);
+  const shownPick = picked && filtered.includes(picked) ? picked : (forTexture ? filtered[0] : null) ?? null;
 
   return (
-    <Modal title="Sauvegardes des fichiers écrasés" onClose={onClose}>
+    <Modal title={forTexture ? `Versions précédentes de ${forTexture.name}` : "Sauvegardes des fichiers écrasés"} onClose={onClose} wide={!!forTexture}>
       <p className="muted small">
-        Chaque fois qu'un fichier est remplacé, son ancienne version est copiée ici. « Restaurer » la remet à sa place (la
-        version actuelle est elle-même sauvegardée avant).
+        {forTexture
+          ? "Chaque Ctrl+S garde l'ancienne version. Clique une version pour la comparer à l'actuelle, puis « Restaurer » pour la remettre dans le mod (la version actuelle est sauvegardée avant)."
+          : "Chaque fois qu'un fichier est remplacé, son ancienne version est copiée ici. « Restaurer » la remet à sa place (la version actuelle est elle-même sauvegardée avant)."}
       </p>
-      <input className="search" placeholder="Filtrer par nom…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {forTexture && (
+        <div className="version-compare">
+          <figure>
+            <div className="checker">
+              <img src={fileUrl(forTexture.path, forTexture.modified)} alt="" />
+            </div>
+            <figcaption>Actuelle</figcaption>
+          </figure>
+          <figure>
+            <div className="checker">{shownPick ? <img src={fileUrl(shownPick.path)} alt="" /> : <span className="muted small">Aucune ancienne version</span>}</div>
+            <figcaption>{shownPick ? formatDate(shownPick.created) : "—"}</figcaption>
+          </figure>
+        </div>
+      )}
+      {!forTexture && <input className="search" placeholder="Filtrer par nom…" value={query} onChange={(e) => setQuery(e.target.value)} />}
       <div className="backup-list">
         {items === null && <p className="muted small">Chargement…</p>}
-        {items !== null && filtered.length === 0 && <p className="muted small">Aucune sauvegarde.</p>}
+        {items !== null && filtered.length === 0 && (
+          <p className="muted small">{forTexture ? "Pas encore d'ancienne version : elles apparaissent après un Ctrl+S qui remplace la texture." : "Aucune sauvegarde."}</p>
+        )}
         {filtered.map((b) => (
-          <div key={b.path} className="backup-row">
+          <div key={b.path} className={`backup-row ${forTexture && shownPick === b ? "on" : ""}`} onClick={() => setPicked(b)}>
             <div className="thumb checker small-thumb">
               {/\.png$/i.test(b.name) ? <img src={fileUrl(b.path)} alt="" loading="lazy" /> : <FileText size={22} />}
             </div>

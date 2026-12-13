@@ -1,6 +1,6 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Download, PackageOpen, Upload } from "lucide-react";
+import { Download, PackageOpen, Power, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   exportPack,
@@ -8,6 +8,7 @@ import {
   inspectPack,
   installPack,
   thumbnail,
+  toggleTexture,
   type PackInfo,
   type PackManifest,
   type TextureEntry,
@@ -16,7 +17,39 @@ import { Modal } from "./Dialogs";
 import { Thumb } from "./TextureBrowser";
 
 const PREFS_KEY = "ttsu.pack";
-type Tab = "export" | "import";
+type Tab = "export" | "import" | "installed";
+
+/** Pack installé, retenu pour pouvoir l'activer ou le désactiver d'un coup. */
+export interface InstalledPack {
+  id: string;
+  name: string;
+  author?: string;
+  version?: string;
+  installed: number;
+  /** Chemins relatifs à objects_textures, avec des `/`. */
+  files: string[];
+}
+const INSTALLED_KEY = "ttsu.installedPacks";
+export function installedPacks(): InstalledPack[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(INSTALLED_KEY) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function saveInstalled(list: InstalledPack[]) {
+  localStorage.setItem(INSTALLED_KEY, JSON.stringify(list));
+}
+const relKey = (rel: string) => rel.replace(/\\/g, "/").replace(/\.off$/i, "").toLowerCase();
+
+/** État d'un pack d'après les fichiers présents dans le mod. */
+export function packState(p: InstalledPack, textures: TextureEntry[]) {
+  const byRel = new Map(textures.map((t) => [relKey(t.relPath), t]));
+  const files = p.files.map((f) => byRel.get(relKey(f))).filter((t): t is TextureEntry => !!t);
+  const off = files.filter((t) => t.disabled).length;
+  return { files, on: files.length - off, off, missing: p.files.length - files.length };
+}
 
 function loadImg(src: string) {
   return new Promise<HTMLImageElement>((ok, ko) => {
@@ -74,7 +107,7 @@ const fmtSize = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} Mo` : `${Math
 /** Partager ses textures : exporter le mod en pack .zip, installer le pack de quelqu'un d'autre. */
 export function PackDialog({
   texturesDir,
-  textures,
+  textures: allTextures,
   initialTab = "export",
   initialZip,
   onInstalled,
@@ -91,6 +124,32 @@ export function PackDialog({
   notify: (text: string, kind?: "ok" | "error" | "warn") => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  // Les textures désactivées ne partent pas dans un pack exporté.
+  const textures = useMemo(() => allTextures.filter((t) => !t.disabled), [allTextures]);
+  const [installed, setInstalled] = useState<InstalledPack[]>(installedPacks);
+  const updateInstalled = (list: InstalledPack[]) => {
+    saveInstalled(list);
+    setInstalled(list);
+  };
+  const setPackEnabled = async (p: InstalledPack, enable: boolean) => {
+    const { files } = packState(p, allTextures);
+    setBusy(true);
+    let n = 0;
+    const failed: string[] = [];
+    for (const t of files) {
+      if (!!t.disabled !== enable) continue;
+      try {
+        await toggleTexture(texturesDir, t.path, enable);
+        n++;
+      } catch (e) {
+        failed.push(`${t.name} (${e})`);
+      }
+    }
+    setBusy(false);
+    onInstalled();
+    if (failed.length) notify(`${n} OK, ${failed.length} échec(s) : ${failed.slice(0, 3).join(", ")}`, "error");
+    else notify(`${p.name} ${enable ? "activé" : "désactivé"} (${n} texture(s)). F5 dans le jeu.`);
+  };
   const [busy, setBusy] = useState(false);
 
   // ----- export -----
@@ -188,6 +247,19 @@ export function PackDialog({
       const all = chosen.size === info.entries.length;
       const done = await installPack(zip, texturesDir, all ? [] : [...chosen]);
       const replaced = info.entries.filter((e) => e.exists && chosen.has(e.zipPath)).length;
+      const name = info.manifest?.name || zip.split(/[\\/]/).pop()!.replace(/^\d+_/, "").replace(/\.zip$/i, "");
+      const others = installed.filter((p) => p.name !== name);
+      updateInstalled([
+        {
+          id: String(Date.now()),
+          name,
+          author: info.manifest?.author,
+          version: info.manifest?.version,
+          installed: Date.now(),
+          files: done.map((f) => f.replace(/\\/g, "/")),
+        },
+        ...others,
+      ]);
       notify(
         `${done.length} texture(s) installée(s)${replaced ? `, ${replaced} remplacée(s) (anciennes versions sauvegardées)` : ""}. Appuie sur F5 dans le jeu.`,
       );
@@ -211,6 +283,9 @@ export function PackDialog({
         </button>
         <button className={tab === "import" ? "on" : ""} onClick={() => setTab("import")}>
           <Download size={15} /> Installer un pack
+        </button>
+        <button className={tab === "installed" ? "on" : ""} onClick={() => setTab("installed")}>
+          <Power size={15} /> Packs installés{installed.length ? ` (${installed.length})` : ""}
         </button>
       </div>
 
@@ -342,6 +417,62 @@ export function PackDialog({
               </div>
             </>
           )}
+        </>
+      )}
+      {tab === "installed" && (
+        <>
+          <p className="muted small">
+            Les packs installés depuis l'appli sont retenus ici. Désactiver un pack met toutes ses textures en pause (fichiers
+            <code>.png.off</code>) : le jeu reprend les originaux, et tu peux le réactiver quand tu veux.
+          </p>
+          <div className="pack-list installed-packs">
+            {installed.map((p) => {
+              const st = packState(p, allTextures);
+              const state = !st.files.length ? "missing" : st.off === 0 ? "on" : st.on === 0 ? "off" : "partial";
+              return (
+                <div key={p.id} className={`pack-row installed ${state}`}>
+                  <span className={`pack-dot ${state}`} />
+                  <span className="grow backup-info">
+                    <strong>{p.name}</strong>
+                    <span className="muted small">
+                      {[p.author && `par ${p.author}`, p.version && `v${p.version}`, new Date(p.installed).toLocaleDateString("fr-FR")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {" · "}
+                      {st.on} active(s){st.off ? `, ${st.off} désactivée(s)` : ""}
+                      {st.missing ? `, ${st.missing} absente(s) du mod` : ""}
+                    </span>
+                  </span>
+                  {state !== "on" && st.files.length > 0 && (
+                    <button disabled={busy} onClick={() => setPackEnabled(p, true)}>
+                      Activer
+                    </button>
+                  )}
+                  {state !== "off" && st.files.length > 0 && (
+                    <button disabled={busy} onClick={() => setPackEnabled(p, false)}>
+                      Désactiver
+                    </button>
+                  )}
+                  <button
+                    className="icon"
+                    title="Oublier ce pack (les fichiers restent dans le mod)"
+                    onClick={() => updateInstalled(installed.filter((x) => x.id !== p.id))}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })}
+            {!installed.length && (
+              <p className="muted small" style={{ padding: 12 }}>
+                Aucun pack installé depuis l'appli pour l'instant. Onglet « Installer un pack » ou glisse un .zip dans la fenêtre.
+              </p>
+            )}
+          </div>
+          <div className="modal-actions">
+            <span className="grow" />
+            <button onClick={onClose}>Fermer</button>
+          </div>
         </>
       )}
     </Modal>

@@ -41,6 +41,7 @@ import {
   fileExists,
   isDesktop,
   reloadGame,
+  gameRunning,
   saveTemp,
   toggleTexture,
   joinPath,
@@ -129,7 +130,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator" | "ai" | "effects";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -224,6 +225,8 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogName>(null);
   /** Pack .zip glissé dans la fenêtre, ouvert dans l'installateur. */
   const [dropZip, setDropZip] = useState<string | null>(null);
+  /** Texture dont on regarde les versions précédentes (sinon : toutes les sauvegardes). */
+  const [historyFor, setHistoryFor] = useState<TextureEntry | null>(null);
   const [aiTool, setAiTool] = useState<AiTool>("generate");
   const [fxInitial, setFxInitial] = useState<string | undefined>(undefined);
   const openEffects = (id?: string) => {
@@ -300,17 +303,41 @@ export default function App() {
     }
   }, []);
 
-  const refreshTextures = useCallback(async () => {
-    if (!mod) return;
-    setLoadingTextures(true);
-    try {
-      setTextures(await listTextures(mod.texturesDir));
-    } catch (e) {
-      notify(String(e), "error");
-    } finally {
-      setLoadingTextures(false);
-    }
-  }, [mod, notify]);
+  const refreshTextures = useCallback(
+    async (quiet = false) => {
+      if (!mod) return;
+      if (!quiet) setLoadingTextures(true);
+      try {
+        setTextures(await listTextures(mod.texturesDir));
+      } catch (e) {
+        if (!quiet) notify(String(e), "error");
+      } finally {
+        if (!quiet) setLoadingTextures(false);
+      }
+    },
+    [mod, notify],
+  );
+
+  // Retour dans l'appli : la liste est relue sans bruit (fichiers ajoutés ou modifiés ailleurs).
+  useEffect(() => {
+    const onFocus = () => refreshTextures(true);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshTextures]);
+
+  // Le jeu est-il ouvert ? (pastille de la barre d'état)
+  const [gameOpen, setGameOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let live = true;
+    const tick = () => gameRunning().then((v) => live && setGameOpen(v)).catch(() => {});
+    tick();
+    const id = window.setInterval(tick, 5000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     refreshTextures();
@@ -738,6 +765,49 @@ export default function App() {
     [mod, notify],
   );
 
+  // ---------- texture modifiée par un autre logiciel ----------
+  const diskStamp = useRef<{ path: string; modified: number } | null>(null);
+  const ownWrite = useRef<string | null>(null);
+
+  /** Relit la texture ouverte depuis le disque (version modifiée ailleurs). */
+  const reloadFromDisk = useCallback(
+    async (auto = false) => {
+      const path = doc?.filePath;
+      if (!doc || !path) return;
+      if (!auto && !(await confirmDiscard())) return;
+      try {
+        const d = EditorDocument.fromImage(await bytesToImage(await readFile(path)), doc.name);
+        d.filePath = path;
+        replaceDoc(d);
+        notify(auto ? `${doc.name} a changé sur le disque : nouvelle version chargée.` : "Texture rechargée depuis le disque.");
+      } catch (e) {
+        notify(`Relecture impossible : ${e}`, "error");
+      }
+    },
+    [doc, confirmDiscard, replaceDoc, notify],
+  );
+
+  useEffect(() => {
+    const path = doc?.filePath;
+    if (!doc || !path) {
+      diskStamp.current = null;
+      return;
+    }
+    const t = textures.find((x) => x.path === path);
+    if (!t) return;
+    const base = diskStamp.current;
+    if (!base || base.path !== path || ownWrite.current === path) {
+      diskStamp.current = { path, modified: t.modified };
+      ownWrite.current = null;
+      return;
+    }
+    if (t.modified === base.modified) return;
+    diskStamp.current = { path, modified: t.modified };
+    if (doc.dirty || doc.projectPath || doc.nodes.length > 1)
+      notify(`${t.name} a changé sur le disque (autre logiciel ou restauration). Fichier › Recharger depuis le disque pour prendre cette version.`, "warn");
+    else reloadFromDisk(true);
+  }, [textures, doc, notify, reloadFromDisk]);
+
   /** Met une texture du mod en pause (`.png.off`, ignorée par le jeu) ou la réactive. */
   const toggleModTexture = useCallback(
     async (t: TextureEntry) => {
@@ -773,6 +843,7 @@ export default function App() {
     async (path: string) => {
       if (!doc) return;
       try {
+        ownWrite.current = path;
         const backup = await writeTexture(path, await doc.toPng(), settings.backups);
         if (doc.projectPath) await writeProject(doc, doc.projectPath);
         doc.markSaved(path);
@@ -1056,7 +1127,7 @@ export default function App() {
           loading={loadingTextures}
           activePath={doc?.filePath ?? null}
           onOpen={openTexture}
-          onRefresh={refreshTextures}
+          onRefresh={() => refreshTextures()}
           onReveal={() => mod && revealItemInDir(mod.texturesDir)}
           tab={browserTab}
           onTab={setBrowserTab}
@@ -1065,6 +1136,10 @@ export default function App() {
           issues={modIssues}
           onCheck={() => setDialog("check")}
           onToggle={toggleModTexture}
+          onHistory={(t) => {
+            setHistoryFor(t);
+            setDialog("backups");
+          }}
         />
       ),
     },
@@ -1130,13 +1205,26 @@ export default function App() {
         { label: "Exporter une copie (PNG, JPG, TGA…)…", onClick: exportCopy, disabled: !doc },
         { separator: true },
         { label: "Recharger les textures dans le jeu", shortcut: "Ctrl+Maj+R", onClick: () => reloadInGame() },
+        { label: "Recharger depuis le disque", onClick: () => reloadFromDisk(), disabled: !doc?.filePath },
         { separator: true },
         { label: "Importer une image…", shortcut: "Ctrl+I", onClick: () => importRef.current?.click() },
         { separator: true },
         { label: "Partager mon mod (pack .zip)…", onClick: () => (mod ? setDialog("packExport") : setSetupOpen(true)) },
         { label: "Installer un pack de textures…", onClick: () => (mod ? setDialog("packImport") : setSetupOpen(true)) },
+        { label: "Packs installés (activer / désactiver)…", onClick: () => (mod ? setDialog("packInstalled") : setSetupOpen(true)) },
         { separator: true },
         { label: "Récupérer le travail non enregistré…", onClick: openRecovery },
+        {
+          label: "Versions précédentes de cette texture…",
+          onClick: () => {
+            const t = textures.find((x) => x.path === doc?.filePath);
+            if (t) {
+              setHistoryFor(t);
+              setDialog("backups");
+            }
+          },
+          disabled: !doc?.filePath || !textures.some((x) => x.path === doc?.filePath),
+        },
         { label: "Sauvegardes des fichiers…", onClick: () => setDialog("backups") },
         { separator: true },
         { label: "Changer le dossier du mod…", onClick: () => setSetupOpen(true) },
@@ -1511,6 +1599,15 @@ export default function App() {
             <button className="link" onClick={() => setSetupOpen(true)} title="Changer de dossier">
               {mod.texturesDir}
             </button>
+            {gameOpen !== null && (
+              <button
+                className={`link game-state ${gameOpen ? "ok" : "off"}`}
+                onClick={() => gameOpen && reloadInGame()}
+                title={gameOpen ? "Le jeu est ouvert. Clic : recharger les textures (Ctrl+Maj+R)." : "Le jeu n'est pas lancé."}
+              >
+                {gameOpen ? "● Jeu ouvert" : "○ Jeu fermé"}
+              </button>
+            )}
           </>
         ) : (
           <button className="link" onClick={() => setSetupOpen(true)}>Choisir le dossier du mod…</button>
@@ -1575,22 +1672,27 @@ export default function App() {
       {dialog === "backups" && (
         <BackupsDialog
           notify={notify}
-          onClose={() => setDialog(null)}
-          onRestored={refreshTextures}
+          forTexture={historyFor}
+          onClose={() => {
+            setDialog(null);
+            setHistoryFor(null);
+          }}
+          onRestored={() => refreshTextures()}
           onOpen={(b) => {
             setDialog(null);
+            setHistoryFor(null);
             openPath(b.path);
           }}
         />
       )}
-      {(dialog === "packExport" || dialog === "packImport") && mod && (
+      {(dialog === "packExport" || dialog === "packImport" || dialog === "packInstalled") && mod && (
         <PackDialog
           texturesDir={mod.texturesDir}
-          textures={textures.filter((t) => !t.disabled)}
-          initialTab={dialog === "packImport" ? "import" : "export"}
+          textures={textures}
+          initialTab={dialog === "packImport" ? "import" : dialog === "packInstalled" ? "installed" : "export"}
           initialZip={dialog === "packImport" ? dropZip : null}
           notify={notify}
-          onInstalled={refreshTextures}
+          onInstalled={() => refreshTextures()}
           onClose={() => {
             setDialog(null);
             setDropZip(null);
@@ -1620,7 +1722,7 @@ export default function App() {
           textures={textures}
           gameRoot={assetsRootFor(mod.gameDir)}
           notify={notify}
-          onDone={refreshTextures}
+          onDone={() => refreshTextures()}
           onClose={() => setDialog(null)}
         />
       )}
