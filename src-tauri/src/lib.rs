@@ -8,6 +8,7 @@ mod game_assets;
 mod formats;
 mod game_cards;
 mod mod_check;
+mod packs;
 
 use serde::Serialize;
 use std::fs;
@@ -708,6 +709,96 @@ fn rename_texture(textures_dir: String, path: String, new_name: String) -> Resul
     mod_check::rename_in_place(Path::new(&path), &new_name)
 }
 
+fn inside_mod(textures_dir: &str, path: &str) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(textures_dir).map_err(|e| e.to_string())?;
+    let file = fs::canonicalize(path).map_err(|e| e.to_string())?;
+    if !file.starts_with(&root) || !file.is_file() {
+        return Err("Ce fichier n'est pas dans le dossier du mod.".into());
+    }
+    Ok(PathBuf::from(path))
+}
+
+/// Correction automatique : `resize` (à width×height) ou `png` (conversion en PNG).
+/// L'ancienne version part dans les sauvegardes. Renvoie le chemin final.
+#[tauri::command]
+async fn fix_texture(
+    app: tauri::AppHandle,
+    textures_dir: String,
+    path: String,
+    action: String,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = inside_mod(&textures_dir, &path)?;
+        let ext = file.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+        let bytes = fs::read(&file).map_err(|e| e.to_string())?;
+        let mut img = formats::flatten(&bytes, &ext)?;
+        let target = match action.as_str() {
+            "resize" => {
+                let (w, h) = (width.ok_or("Largeur manquante.")?, height.ok_or("Hauteur manquante.")?);
+                if w == 0 || h == 0 || w > 16384 || h > 16384 {
+                    return Err("Taille invalide.".into());
+                }
+                img = image::imageops::resize(&img, w, h, image::imageops::FilterType::Lanczos3);
+                file.with_extension("png")
+            }
+            "png" => {
+                let t = file.with_extension("png");
+                if t.is_file() && t != file {
+                    return Err(format!("« {} » existe déjà.", t.file_name().unwrap_or_default().to_string_lossy()));
+                }
+                t
+            }
+            _ => return Err("Action inconnue.".into()),
+        };
+        backup_file(&app, &file)?;
+        let png = formats::encode_png(&img)?;
+        let tmp = target.with_extension("ttsu-tmp");
+        fs::write(&tmp, png).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+        if target != file {
+            fs::remove_file(&file).map_err(|e| e.to_string())?;
+        }
+        Ok(to_string(&target))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---------- packs de textures (.zip) ----------
+
+#[tauri::command]
+async fn export_pack(
+    textures_dir: String,
+    dest: String,
+    rel_paths: Vec<String>,
+    manifest: String,
+    preview: Option<Vec<u8>>,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        packs::export(Path::new(&textures_dir), Path::new(&dest), &rel_paths, &manifest, preview.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn inspect_pack(zip: String, textures_dir: String) -> Result<packs::PackInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || packs::inspect(Path::new(&zip), Path::new(&textures_dir)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn install_pack(app: tauri::AppHandle, zip: String, textures_dir: String, only: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        packs::install(Path::new(&zip), Path::new(&textures_dir), &only, |t| backup_file(&app, t).map(|_| ()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -738,7 +829,11 @@ pub fn run() {
             game_card_data,
             check_mod,
             check_texture_name,
-            rename_texture
+            rename_texture,
+            fix_texture,
+            export_pack,
+            inspect_pack,
+            install_pack
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

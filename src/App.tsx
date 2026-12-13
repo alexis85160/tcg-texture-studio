@@ -26,12 +26,15 @@ import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
 import LibraryPanel from "./components/LibraryPanel";
 import { ModCheckDialog } from "./components/ModCheck";
+import { PackDialog } from "./components/Packs";
 import CommandPalette from "./components/CommandPalette";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
   appDataDir,
   assetsRootFor,
+  checkMod,
   checkTextureName,
+  type ModIssue,
   deleteAppFile,
   fileExists,
   isDesktop,
@@ -116,7 +119,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
 
@@ -524,6 +527,31 @@ export default function App() {
     [settings.backups],
   );
 
+  // ---------- vérification du mod en arrière-plan (pastilles du panneau Textures) ----------
+  const [modIssues, setModIssues] = useState<Map<string, ModIssue[]>>(new Map());
+  useEffect(() => {
+    if (!mod || !textures.length) {
+      setModIssues(new Map());
+      return;
+    }
+    let live = true;
+    const t = setTimeout(async () => {
+      const root = assetsRootFor(mod.gameDir);
+      const report = await checkMod(mod.texturesDir, root).catch(() => checkMod(mod.texturesDir, null)).catch(() => null);
+      if (!live || !report) return;
+      const m = new Map<string, ModIssue[]>();
+      for (const i of report.issues) {
+        const k = i.path.toLowerCase();
+        m.set(k, [...(m.get(k) ?? []), i]);
+      }
+      setModIssues(m);
+    }, 1200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [mod, textures]);
+
   // ---------- comparaison avec l'original du jeu ----------
   const [compareOn, setCompareOn] = useState(false);
   const [comparePos, setComparePos] = useState(0.5);
@@ -854,6 +882,8 @@ export default function App() {
           onTab={setBrowserTab}
           gameDir={mod?.gameDir ?? null}
           onCreateFromGame={createFromGame}
+          issues={modIssues}
+          onCheck={() => setDialog("check")}
         />
       ),
     },
@@ -900,6 +930,9 @@ export default function App() {
         { label: "Exporter une copie (PNG, JPG, TGA…)…", onClick: exportCopy, disabled: !doc },
         { separator: true },
         { label: "Importer une image…", shortcut: "Ctrl+I", onClick: () => importRef.current?.click() },
+        { separator: true },
+        { label: "Partager mon mod (pack .zip)…", onClick: () => (mod ? setDialog("packExport") : setSetupOpen(true)) },
+        { label: "Installer un pack de textures…", onClick: () => (mod ? setDialog("packImport") : setSetupOpen(true)) },
         { separator: true },
         { label: "Récupérer le travail non enregistré…", onClick: openRecovery },
         { label: "Sauvegardes des fichiers…", onClick: () => setDialog("backups") },
@@ -1307,6 +1340,16 @@ export default function App() {
             setDialog(null);
             openPath(b.path);
           }}
+        />
+      )}
+      {(dialog === "packExport" || dialog === "packImport") && mod && (
+        <PackDialog
+          texturesDir={mod.texturesDir}
+          textures={textures}
+          initialTab={dialog === "packImport" ? "import" : "export"}
+          notify={notify}
+          onInstalled={refreshTextures}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog === "check" && mod && (

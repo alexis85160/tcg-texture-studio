@@ -19,6 +19,7 @@ pub struct Issue {
     pub message: String,
     pub suggestions: Vec<String>,
     pub original: Option<String>,
+    pub original_size: Option<(u32, u32)>,
 }
 
 #[derive(Serialize)]
@@ -142,7 +143,7 @@ pub fn check(textures_dir: &Path, idx: Option<&Index>) -> Result<Report, String>
         let path = f.to_string_lossy().to_string();
         let stem = f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let push = |issues: &mut Vec<Issue>, severity, kind, message: String, suggestions: Vec<String>, original: Option<String>| {
-            issues.push(Issue { severity, kind, path: path.clone(), name: stem.clone(), message, suggestions, original });
+            issues.push(Issue { severity, kind, path: path.clone(), name: stem.clone(), message, suggestions, original, original_size: None });
         };
 
         if lext != "png" {
@@ -198,6 +199,9 @@ pub fn check(textures_dir: &Path, idx: Option<&Index>) -> Result<Report, String>
                                 vec![],
                                 Some(orig.clone()),
                             );
+                            if let Some(last) = issues.last_mut() {
+                                last.original_size = Some((ow, oh));
+                            }
                         }
                     }
                 }
@@ -221,6 +225,7 @@ pub fn check(textures_dir: &Path, idx: Option<&Index>) -> Result<Report, String>
                 message: format!("Même nom ailleurs dans le mod ({}) : une seule sera utilisée.", others.join(", ")),
                 suggestions: vec![],
                 original: None,
+                original_size: None,
             });
         }
     }

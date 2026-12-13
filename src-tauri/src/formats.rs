@@ -144,3 +144,24 @@ pub fn convert(png: &[u8], ext: &str, quality: u8) -> Result<Vec<u8>, String> {
     }
     Ok(out.into_inner())
 }
+
+/// Image aplatie en RGBA (PSD : image composite du fichier).
+pub fn flatten(bytes: &[u8], ext: &str) -> Result<image::RgbaImage, String> {
+    if ext.eq_ignore_ascii_case("psd") {
+        return std::panic::catch_unwind(|| {
+            let f = psd::Psd::from_bytes(bytes).map_err(|e| format!("PSD illisible : {e}"))?;
+            image::RgbaImage::from_raw(f.width(), f.height(), f.rgba()).ok_or_else(|| "PSD illisible.".to_string())
+        })
+        .unwrap_or_else(|_| Err("Ce PSD utilise une fonction non prise en charge.".into()));
+    }
+    let format = image::ImageFormat::from_extension(ext)
+        .or_else(|| image::guess_format(bytes).ok())
+        .ok_or_else(|| format!("Format .{ext} non pris en charge."))?;
+    Ok(image::load_from_memory_with_format(bytes, format).map_err(|e| format!("Image illisible : {e}"))?.to_rgba8())
+}
+
+pub fn encode_png(img: &image::RgbaImage) -> Result<Vec<u8>, String> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}

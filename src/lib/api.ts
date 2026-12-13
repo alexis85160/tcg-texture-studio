@@ -177,6 +177,7 @@ export interface ModIssue {
   message: string;
   suggestions: string[];
   original: string | null;
+  originalSize: [number, number] | null;
 }
 export interface ModReport {
   files: number;
@@ -197,3 +198,36 @@ export const checkTextureName = (root: string, name: string) => invoke<NameCheck
 /** Renomme une texture du mod (même dossier). Renvoie le nouveau chemin. */
 export const renameTexture = (texturesDir: string, path: string, newName: string) =>
   invoke<string>("rename_texture", { texturesDir, path, newName });
+
+/** Corrige une texture du mod : redimensionner à la taille du jeu ou convertir en PNG. */
+export const fixTexture = (texturesDir: string, path: string, action: "resize" | "png", width?: number, height?: number) =>
+  invoke<string>("fix_texture", { texturesDir, path, action, width, height });
+
+export interface PackManifest {
+  name?: string;
+  author?: string;
+  version?: string;
+  description?: string;
+  game?: string;
+  app?: string;
+  created?: string;
+  count?: number;
+}
+export interface PackEntry {
+  zipPath: string;
+  relPath: string;
+  size: number;
+  exists: boolean;
+}
+export interface PackInfo {
+  manifest: PackManifest | null;
+  entries: PackEntry[];
+  preview: string | null;
+}
+/** Crée un pack .zip (pack.json + aperçu + objects_textures/…). */
+export const exportPack = (texturesDir: string, dest: string, relPaths: string[], manifest: PackManifest, preview: Uint8Array | null) =>
+  invoke<number>("export_pack", { texturesDir, dest, relPaths, manifest: JSON.stringify(manifest, null, 2), preview: preview ? Array.from(preview) : null });
+/** Contenu d'un pack avant installation. */
+export const inspectPack = (zip: string, texturesDir: string) => invoke<PackInfo>("inspect_pack", { zip, texturesDir });
+/** Installe un pack dans le mod (sauvegarde ce qui est remplacé). `only` vide = tout. */
+export const installPack = (zip: string, texturesDir: string, only: string[]) => invoke<string[]>("install_pack", { zip, texturesDir, only });

@@ -3,7 +3,20 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.11.0)
+## Ce que fait la version actuelle (0.12.0)
+
+**Packs à partager et corrections automatiques (0.12)**
+
+- **Partager mon mod** (Fichier) : crée un pack `.zip` avec les textures choisies, une fiche `pack.json`
+  (nom, auteur, version, description) et une image d'aperçu générée automatiquement.
+- **Installer un pack** (Fichier) : affiche l'aperçu, l'auteur, et pour chaque texture si elle est
+  nouvelle ou si elle remplace une texture du mod. On peut ne garder que les nouvelles. Ce qui est
+  remplacé est d'abord copié dans les sauvegardes. Les .zip de PNG faits à la main marchent aussi.
+- **Tout corriger** dans la vérification du mod : remet chaque texture à la taille du jeu, convertit
+  en PNG, corrige les majuscules. Chaque correction a aussi son propre bouton, et l'ancienne version
+  part dans les sauvegardes.
+- Panneau Textures : une pastille rouge, orange ou bleue sur les textures qui posent problème
+  (survol = explication), et un bouton pour n'afficher qu'elles.
 
 **Vérification du mod, avant / après et palette de commandes (0.11)**
 

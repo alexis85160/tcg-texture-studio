@@ -1382,3 +1382,188 @@ button:has(> svg) {
 .pal-foot b {
   color: var(--accent);
 }
+.fix-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) !important;
+  white-space: nowrap;
+}
+
+/* ---------- packs de textures ---------- */
+.pack-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.pack-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pack-tabs button.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.pack-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 110px;
+  gap: 8px 10px;
+}
+.pack-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pack-form label.full {
+  grid-column: 1 / -1;
+}
+.pack-form textarea {
+  resize: vertical;
+  font: inherit;
+}
+.pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.pack-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.12s, border-color 0.12s;
+}
+.pack-item.on {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.pack-item input {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.pack-item .thumb {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 6px;
+}
+.pack-drop {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 20px !important;
+  border: 2px dashed color-mix(in srgb, var(--accent) 40%, var(--line)) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--accent) 5%, transparent) !important;
+  color: var(--text);
+  text-align: center;
+}
+.pack-drop svg {
+  color: var(--accent);
+}
+.pack-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.pack-preview {
+  width: 120px;
+  height: 120px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+.pack-preview.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.pack-name {
+  font-size: 16px;
+}
+.pack-new { color: var(--ok); }
+.pack-rep { color: #ffb547; }
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 32vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.pack-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  cursor: pointer;
+}
+.pack-row:last-child { border-bottom: none; }
+.pack-badge {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+.pack-badge.new { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
+.pack-badge.rep { color: #ffb547; background: color-mix(in srgb, #ffb547 15%, transparent); }
+
+/* pastille de problème sur les textures du mod */
+.issue-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #111;
+  z-index: 2;
+  box-shadow: 0 0 0 2px var(--panel);
+  cursor: help;
+}
+.issue-dot.error { background: var(--danger); color: #fff; }
+.issue-dot.warning { background: #ffb547; }
+.issue-dot.info { background: #6fb6ff; }
+.issue-dot.inline {
+  position: static;
+  flex-shrink: 0;
+  box-shadow: none;
+}
+.problems-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px !important;
+  font-size: 12px;
+  color: #ffb547 !important;
+  border-color: color-mix(in srgb, #ffb547 45%, var(--line)) !important;
+}
+.problems-btn.on {
+  background: color-mix(in srgb, #ffb547 18%, transparent) !important;
+}

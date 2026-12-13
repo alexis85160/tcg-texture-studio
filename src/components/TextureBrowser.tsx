@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
   Star,
   X,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   savedAssetsDir,
   thumbnail,
   type GameTexture,
+  type ModIssue,
   type TextureEntry,
 } from "../lib/api";
 
@@ -41,6 +43,20 @@ interface Props {
   onTab: (t: BrowserTab) => void;
   gameDir: string | null;
   onCreateFromGame: (t: GameTexture) => void;
+  /** Problèmes trouvés par la vérification du mod, par chemin (en minuscules). */
+  issues?: Map<string, ModIssue[]>;
+  onCheck?: () => void;
+}
+
+const SEV_RANK = { error: 0, warning: 1, info: 2 } as const;
+function IssueDot({ list, inline }: { list: ModIssue[] | undefined; inline?: boolean }) {
+  if (!list?.length) return null;
+  const worst = [...list].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0];
+  return (
+    <span className={`issue-dot ${worst.severity} ${inline ? "inline" : ""}`} title={list.map((i) => i.message).join("\n")}>
+      {worst.severity === "info" ? "i" : "!"}
+    </span>
+  );
 }
 
 type Sort = "name" | "recent" | "size";
@@ -356,10 +372,16 @@ function FavStar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
-function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame }: Props & Shared & { findInGame: (n: string) => void }) {
+function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame, issues, onCheck }: Props & Shared & { findInGame: (n: string) => void }) {
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
   const [favOnly, setFavOnly] = useState(false);
+  const [problemsOnly, setProblemsOnly] = useState(false);
+  const issueOf = (t: TextureEntry) => issues?.get(t.path.toLowerCase());
+  const problemCount = useMemo(
+    () => textures.filter((t) => issues?.get(t.path.toLowerCase())?.some((i) => i.severity !== "info")).length,
+    [textures, issues],
+  );
 
   const folders = useMemo(() => {
     const set = new Set<string>();
@@ -377,13 +399,14 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
       (t) =>
         (!folder || t.relPath.startsWith(folder + "/")) &&
         (!q || t.relPath.toLowerCase().includes(q)) &&
-        (!favOnly || favs.has(t.name)),
+        (!favOnly || favs.has(t.name)) &&
+        (!problemsOnly || !!issues?.get(t.path.toLowerCase())?.length),
     );
     if (sort === "recent") list.sort((a, b) => b.modified - a.modified);
     else if (sort === "size") list.sort((a, b) => b.size - a.size);
     else list.sort((a, b) => a.relPath.localeCompare(b.relPath, "fr", { sensitivity: "base" }));
     return list;
-  }, [textures, query, folder, favOnly, favs, sort]);
+  }, [textures, query, folder, favOnly, favs, sort, problemsOnly, issues]);
 
   const menu = (e: React.MouseEvent, t: TextureEntry) => {
     e.preventDefault();
@@ -405,6 +428,16 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
       <div className="panel-head">
         <span className="muted small">objects_textures</span>
         <div className="row gap-s">
+          {problemCount > 0 && (
+            <button
+              className={`problems-btn ${problemsOnly ? "on" : ""}`}
+              title={`${problemCount} texture(s) que le jeu ignorera ou affichera mal. Clic : n'afficher qu'elles. Double-clic : vérifier le mod.`}
+              onClick={() => setProblemsOnly((v) => !v)}
+              onDoubleClick={onCheck}
+            >
+              <ShieldAlert size={14} /> {problemCount}
+            </button>
+          )}
           <button className="icon" title="Actualiser la liste" onClick={onRefresh}><RefreshCw size={15} /></button>
           <button className="icon" title="Ouvrir le dossier dans l'Explorateur" onClick={onReveal}><FolderOpen size={15} /></button>
         </div>
@@ -452,6 +485,7 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
               )}
             </span>
             <FavStar on={favs.has(t.name)} onToggle={() => favs.toggle(t.name)} />
+            <IssueDot list={issueOf(t)} inline={prefs.view === "list"} />
           </button>
         ))}
         {!loading && textures.length === 0 && (

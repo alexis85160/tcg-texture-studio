@@ -1,7 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AlertTriangle, CheckCircle2, FolderOpen, Info, RefreshCw, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FolderOpen, Info, RefreshCw, Wand2, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { checkMod, renameTexture, type ModIssue, type ModReport } from "../lib/api";
+import { checkMod, fixTexture, renameTexture, type ModIssue, type ModReport } from "../lib/api";
 import { Modal } from "./Dialogs";
 import { Thumb } from "./TextureBrowser";
 
@@ -85,6 +85,59 @@ export function ModCheckDialog({
     return r.replace(/\\/g, "/");
   };
 
+  /** Correction automatique possible pour ce problème (sans risque de se tromper). */
+  const autoFix = (i: ModIssue): { label: string; run: () => Promise<unknown> } | null => {
+    if (i.kind === "size" && i.originalSize) {
+      const [w, h] = i.originalSize;
+      return { label: `Mettre en ${w}×${h}`, run: () => fixTexture(texturesDir, i.path, "resize", w, h) };
+    }
+    if (i.kind === "format") return { label: "Convertir en PNG", run: () => fixTexture(texturesDir, i.path, "png") };
+    if (i.kind === "case") {
+      // Nom écrit autrement que dans le jeu, ou extension .PNG en majuscules.
+      const to = i.suggestions[0] ?? i.name;
+      return { label: i.suggestions[0] ? `Renommer en ${to}` : "Passer en .png", run: () => renameTexture(texturesDir, i.path, to) };
+    }
+    return null;
+  };
+  const fixable = (report?.issues ?? []).filter((i) => autoFix(i));
+
+  const fixOne = async (i: ModIssue) => {
+    const f = autoFix(i);
+    if (!f) return;
+    try {
+      await f.run();
+      notify(`« ${i.name} » corrigée (l'ancienne version est dans les sauvegardes).`);
+      onChanged();
+      run();
+    } catch (e) {
+      notify(String(e), "error");
+    }
+  };
+
+  const fixAll = async () => {
+    setBusy(true);
+    let ok = 0;
+    const failed: string[] = [];
+    // Un même fichier peut avoir deux problèmes (format puis taille) : une passe à la fois.
+    const seen = new Set<string>();
+    for (const i of fixable) {
+      if (seen.has(i.path)) continue;
+      seen.add(i.path);
+      try {
+        await autoFix(i)!.run();
+        ok++;
+      } catch (e) {
+        failed.push(`${i.name} (${e})`);
+      }
+    }
+    notify(
+      failed.length ? `${ok} corrigée(s), ${failed.length} échec(s) : ${failed.join(", ")}` : `${ok} texture(s) corrigée(s). Les anciennes versions sont dans les sauvegardes.`,
+      failed.length ? "error" : "ok",
+    );
+    onChanged();
+    await run();
+  };
+
   const rename = async (i: ModIssue, name: string) => {
     try {
       await renameTexture(texturesDir, i.path, name);
@@ -122,6 +175,11 @@ export function ModCheckDialog({
           </>
         )}
         <span className="grow" />
+        {fixable.length > 0 && (
+          <button className="primary" onClick={fixAll} disabled={busy} title="Tailles du jeu, conversion en PNG, majuscules">
+            <Wand2 size={15} /> Tout corriger ({fixable.length})
+          </button>
+        )}
         <button onClick={run} disabled={busy} title="Relancer la vérification">
           <RefreshCw size={15} className={busy ? "spin" : ""} /> Relancer
         </button>
@@ -175,6 +233,11 @@ export function ModCheckDialog({
               )}
             </div>
             <div className="row gap-s">
+              {autoFix(i) && (
+                <button className="fix-btn" onClick={() => fixOne(i)} disabled={busy}>
+                  <Wand2 size={13} /> {autoFix(i)!.label}
+                </button>
+              )}
               {i.original && (
                 <button onClick={() => onOpenOriginal(i.original!, i.name)} title="Ouvrir l'original du jeu comme nouveau projet">
                   Original
