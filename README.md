@@ -3,7 +3,20 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.13.0)
+## Ce que fait la version actuelle (0.14.0)
+
+**Générateurs (0.14, phase 5)**
+
+- **Générateur** (Fichier, Ctrl+Maj+N, ou bouton sur l'écran d'accueil) : crée une texture complète à
+  partir d'un template : carte, booster, pack scellé, box, display, poster, bannière, étagère, mur, sol.
+- Chaque template suit le patron de son modèle 3D : titre et illustration sur la face avant, nom à la
+  verticale sur les côtés, logo sur le dessus, verso de carte assorti, soudures crantées des boosters.
+- 8 styles prêts (Classique, Néon, Holo, Feu, Glace, Nature, Luxe, Rétro), 3 couleurs, 12 motifs
+  (rayons, hexagones, étoiles, bois, briques, carrelage…), finition mate, brillante, foil ou holo,
+  illustration au choix (texture ouverte ou image), aperçu en direct.
+- Résultat en 7 calques modifiables, et le modèle 3D correspondant s'affiche à côté.
+- Avec une texture du jeu ouverte et son modèle en 3D, « Peindre sur le patron du modèle » génère le
+  design directement sur les faces du vrai modèle (l'original reste en calque masqué).
 
 **Traitement par lot et reprise de session (0.13)**
 
@@ -159,7 +172,7 @@
 | Ctrl+0 / Ctrl+, / Ctrl+Maj+L | Ajuster la vue / paramètres / basculer clair-sombre |
 | Ctrl+K | Palette de commandes (actions, textures du mod et du jeu) |
 | Ctrl+Maj+V / Ctrl+Maj+C | Vérifier le mod / comparer avec l'original du jeu |
-| Ctrl+Maj+B | Traitement par lot |
+| Ctrl+Maj+B / Ctrl+Maj+N | Traitement par lot / générateur |
 | ² ou < (maintenu) | Voir l'original du jeu |
 
 

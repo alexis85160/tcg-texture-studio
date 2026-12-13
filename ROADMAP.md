@@ -37,9 +37,13 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Assets : logos, stickers, effets, holographiques, textures, icônes, cadres (≈ 60 intégrés, dessinés à la résolution du document) + bibliothèque perso par catégorie. ✅
 - Gestionnaire de textures : onglets Mod / Jeu, miniatures en cache, favoris, tri, vue liste, menu clic droit. ✅
 
-## Phase 5 : générateurs ⏳
+## Phase 5 : générateurs ✅ (0.14)
 
-Création automatique avec templates : box, display, booster, carte, pack, poster, bannière, étagère, mur, sol.
+- Templates : carte, booster, pack scellé, box, display, poster, bannière, étagère, mur, sol. ✅
+- Chaque template suit le patron de son modèle 3D : face avant (titre, illustration), dos, côtés (nom à la verticale), dessus. ✅
+- Styles (Classique, Néon, Holo, Feu, Glace, Nature, Luxe, Rétro), 3 couleurs, 12 motifs, finitions mate, brillante, foil, holographique. ✅
+- Résultat en calques séparés (Fond, Motif, Cadres, Illustration, Titre, Sous-titre, Reflet) à retoucher. ✅
+- Génération directe sur le patron d'un modèle du jeu affiché en 3D, l'original gardé en calque de référence. ✅
 
 ## Phase 6 : IA ⚠️
 
@@ -57,9 +61,9 @@ Détection Steam ✅ → jeu ✅ → TextureReplacer ✅ → Ctrl+S ✅ → expo
 
 Rechargement automatique : TextureReplacer n'offre pas de commande externe documentée. Options : envoyer la touche F5 à la fenêtre du jeu, ou écrire un petit plugin BepInEx compagnon.
 
-## Phase 9 : gestionnaire de mods ⏳
+## Phase 9 : gestionnaire de mods 🔨
 
-Installation par glisser-déposer de zip, rar, 7z ; activation ON/OFF ; priorité ; conflits ; détection des doublons.
+Installation de packs .zip ✅ (0.12), détection des doublons ✅ (0.11). Reste : rar et 7z, activation ON/OFF, priorité, conflits.
 
 ## Phase 10 : marketplace ⚠️
 
@@ -77,7 +81,7 @@ SDK officiel, API, dossier `Plugins/MonPlugin/plugin.json`. Langages : JavaScrip
 
 ## Phase 13 : scripting ⏳
 
-Macros, automatisation, export en lot, renommage en lot, remplacement automatique.
+Macros, automatisation, export en lot, renommage en lot, remplacement automatique. Traitement par lot des couleurs ✅ (0.13).
 
 ## Phase 14 : performances ⏳
 
@@ -85,4 +89,4 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 
 ## Phase 15 : fonctionnalités « Ultimate » ⏳
 
-Material Editor PBR, générateurs de normal, roughness, metallic, AO et height maps, baking, prévisualisation avec différents éclairages, éditeur nodal, pinceaux procéduraux, import/export glTF, OBJ et FBX, VR (optionnel), recherche intelligente, moteur de thèmes ✅ (base), API REST locale, sauvegarde cloud ⚠️, profils utilisateur, compression intelligente, vérification des textures manquantes, comparaison avant/après, packs complets en un clic, raccourcis entièrement personnalisables.
+Material Editor PBR, générateurs de normal, roughness, metallic, AO et height maps, baking, prévisualisation avec différents éclairages, éditeur nodal, pinceaux procéduraux, import/export glTF, OBJ et FBX, VR (optionnel), recherche intelligente, moteur de thèmes ✅ (base), API REST locale, sauvegarde cloud ⚠️, profils utilisateur, compression intelligente, vérification des textures ✅ (0.11), comparaison avant/après ✅ (0.11), packs complets en un clic ✅ (0.12), raccourcis entièrement personnalisables.

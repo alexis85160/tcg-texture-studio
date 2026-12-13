@@ -113,7 +113,11 @@ interface Props {
   onPickColor: (hex: string) => void;
   onUvLayout: (layout: UvLayout | null, flipY: boolean) => void;
   notify: (text: string, kind?: "ok" | "error") => void;
+  /** Demande d'afficher un modèle intégré (générateurs). */
+  requestModel?: { id: string; n: number } | null;
 }
+
+let appliedRequest = 0;
 
 /** Place la caméra pour voir tout le modèle, légèrement de trois quarts. */
 function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, object: THREE.Object3D | null) {
@@ -137,7 +141,7 @@ function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, o
   controls.update();
 }
 
-export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify }: Props) {
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel }: Props) {
   const [vs, setVs] = useState<ViewerSettings>(() => {
     try {
       const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
@@ -150,6 +154,11 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   });
   const set = (patch: Partial<ViewerSettings>) => setVs((v) => ({ ...v, ...patch }));
   useEffect(() => localStorage.setItem(KEY, JSON.stringify(vs)), [vs]);
+  useEffect(() => {
+    if (!requestModel || requestModel.n <= appliedRequest) return;
+    appliedRequest = requestModel.n;
+    setVs((v) => ({ ...v, model: requestModel.id }));
+  }, [requestModel]);
 
   // Carte du jeu assemblée (fond, cadre, monstre…) avec la texture ouverte à sa place.
   const [cardData, setCardData] = useState<CardData | null>(null);

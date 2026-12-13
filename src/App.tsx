@@ -28,6 +28,7 @@ import LibraryPanel from "./components/LibraryPanel";
 import { ModCheckDialog } from "./components/ModCheck";
 import { PackDialog } from "./components/Packs";
 import { BatchDialog } from "./components/Batch";
+import { GeneratorDialog, type GeneratedResult } from "./components/Generator";
 import CommandPalette from "./components/CommandPalette";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
@@ -120,7 +121,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
 
@@ -494,6 +495,42 @@ export default function App() {
     [textures, openTexture, confirmDiscard, replaceDoc, mod, notify],
   );
 
+  // ---------- générateurs (phase 5) ----------
+  const [modelRequest, setModelRequest] = useState<{ id: string; n: number } | null>(null);
+  const createGenerated = useCallback(
+    async (r: GeneratedResult) => {
+      const { width: w, height: h } = r.options;
+      const layers = r.layers.map((l) => ({
+        name: l.name,
+        opacity: l.opacity,
+        visible: l.visible,
+        blend: l.blend,
+        source: l.canvas.getContext("2d")!.getImageData(0, 0, w, h),
+      }));
+      const old = doc;
+      // Sur le patron : l'image d'avant reste dans le calque « Original (référence) ».
+      if (!(r.replaceOpen && old) && !(await confirmDiscard())) return;
+      const d = EditorDocument.fromLayers(w, h, r.name, layers);
+      if (r.replaceOpen && old) {
+        d.filePath = old.filePath;
+        d.projectPath = old.projectPath;
+      }
+      d.dirty = true;
+      replaceDoc(d);
+      setDialog(null);
+      if (r.model) {
+        setModelRequest((m) => ({ id: r.model!, n: (m?.n ?? 0) + 1 }));
+        if (view.mode === "2d") setView({ mode: "split" });
+      }
+      notify(
+        r.replaceOpen
+          ? "Texture générée sur le patron du modèle. Ctrl+S l'enregistre à la place de l'ancienne."
+          : `« ${r.name} » créé avec ${layers.length} calques modifiables. Enregistre-le sous le nom d'une texture du jeu pour l'utiliser.`,
+      );
+    },
+    [doc, confirmDiscard, replaceDoc, notify, view.mode, setView],
+  );
+
   const createTexture = useCallback(
     async (o: { name: string; width: number; height: number; background: string | null }) => {
       if (!(await confirmDiscard())) return;
@@ -837,6 +874,7 @@ export default function App() {
         else if (k === ",") setDialog("settings");
         else if (k === "l" && e.shiftKey) toggleLightDark();
         else if (k === "c" && e.shiftKey) toggleCompare();
+        else if (k === "n" && e.shiftKey) setDialog("generator");
         else if (k === "b" && e.shiftKey) {
           if (mod) setDialog("batch");
         }
@@ -956,6 +994,7 @@ export default function App() {
       items: [
         { label: "Nouveau projet…", shortcut: "Ctrl+N", onClick: () => setDialog("new") },
         { label: "Nouveau projet depuis une texture du jeu…", onClick: showGameTextures },
+        { label: "Générateur (carte, booster, box, display…)…", shortcut: "Ctrl+Maj+N", onClick: () => setDialog("generator") },
         { label: "Ouvrir…", shortcut: "Ctrl+O", onClick: openFileDialog },
         {
           label: "Projets récents",
@@ -1251,6 +1290,7 @@ export default function App() {
                         onPickColor={(color) => setToolSetting({ color })}
                         onUvLayout={onUvLayout}
                         notify={notify}
+                        requestModel={modelRequest}
                       />
                     </Suspense>
                   </div>
@@ -1268,6 +1308,7 @@ export default function App() {
               <p>Pars d'une texture d'origine du jeu (onglet « Jeu » du panneau Textures), reprends une texture du mod, ouvre un projet, ou glisse une image dans la fenêtre.</p>
               <div className="row gap-s">
                 <button className="primary" onClick={showGameTextures}>Partir d'une texture du jeu</button>
+                <button onClick={() => setDialog("generator")}>Générateur</button>
                 <button onClick={() => setDialog("new")}>Nouveau projet vide</button>
                 <button onClick={openFileDialog}>Ouvrir…</button>
                 <button onClick={() => importRef.current?.click()}>Importer une image</button>
@@ -1391,6 +1432,9 @@ export default function App() {
           onInstalled={refreshTextures}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === "generator" && (
+        <GeneratorDialog doc={doc} uv={uvLayout} onCreate={createGenerated} onClose={() => setDialog(null)} />
       )}
       {dialog === "batch" && mod && (
         <BatchDialog

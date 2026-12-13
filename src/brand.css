@@ -1682,3 +1682,106 @@ button:has(> svg) {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ---------- générateurs (phase 5) ---------- */
+.gen {
+  display: grid;
+  grid-template-columns: 112px 1fr 300px;
+  gap: 14px;
+  min-height: 0;
+}
+.gen-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.gen-tpl {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px !important;
+  font-size: 11px;
+}
+.gen-tpl.on {
+  color: var(--accent);
+  border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
+}
+.gen-options {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.gen-desc {
+  margin: 0;
+}
+.gen-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.gen-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.gen-row > .gen-field {
+  flex: 1;
+}
+.gen-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.gen-style {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px !important;
+  font-size: 12px;
+  border-radius: 99px !important;
+}
+.gen-style.on {
+  border-color: var(--accent) !important;
+  color: var(--accent);
+}
+.gen-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.gen-field input[type="color"] {
+  width: 38px;
+  height: 28px;
+  padding: 0;
+}
+.gen-file {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+.gen-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.gen-preview canvas {
+  width: 100%;
+  max-height: 56vh;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.check.disabled {
+  opacity: 0.5;
+}
