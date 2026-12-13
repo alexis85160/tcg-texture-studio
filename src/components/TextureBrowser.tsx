@@ -180,19 +180,19 @@ function Thumb({ path, version }: { path: string; version?: number }) {
 
 // ---------- menu contextuel ----------
 
-interface CtxItem {
+export interface CtxItem {
   label: string;
   icon?: React.ReactNode;
   onClick: () => void;
   hidden?: boolean;
 }
-interface Ctx {
+export interface Ctx {
   x: number;
   y: number;
   items: CtxItem[];
 }
 
-function ContextMenu({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
+export function ContextMenu({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   useEffect(() => {
     const close = () => onClose();
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();

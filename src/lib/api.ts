@@ -114,3 +114,54 @@ export const listGameTextures = (root: string) => invoke<GameTexture[]>("list_ga
 
 /** Miniature mise en cache (chemin d'un PNG réduit, ou l'original s'il est déjà petit). */
 export const thumbnail = (path: string, size: number) => invoke<string>("thumbnail", { path, size });
+
+export interface DecodedLayer {
+  name: string;
+  opacity: number;
+  visible: boolean;
+  blend: string;
+  data: Uint8ClampedArray;
+}
+export interface DecodedImage {
+  width: number;
+  height: number;
+  layers: DecodedLayer[];
+}
+
+/** Décode côté Rust les formats que le WebView ne lit pas (TGA, DDS, TIF, PSD, ICO). */
+export async function decodeImage(bytes: Uint8Array, ext: string): Promise<DecodedImage> {
+  const buf = new Uint8Array(await invoke<ArrayBuffer>("decode_image", bytes, { headers: { ext } }));
+  const len = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))) as Omit<DecodedImage, "layers"> & {
+    layers: Omit<DecodedLayer, "data">[];
+  };
+  const size = head.width * head.height * 4;
+  let offset = 4 + len;
+  const layers = head.layers.map((l) => {
+    const data = new Uint8ClampedArray(buf.buffer, buf.byteOffset + offset, size);
+    offset += size;
+    return { ...l, data };
+  });
+  return { width: head.width, height: head.height, layers };
+}
+
+/** Convertit un PNG vers jpg, webp, tga, bmp ou tif. */
+export async function convertImage(png: Uint8Array, ext: string, quality = 92): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("convert_image", png, { headers: { ext, quality: String(quality) } }));
+}
+
+export interface LibraryItem {
+  category: string;
+  name: string;
+  path: string;
+  size: number;
+  modified: number;
+}
+export interface UserLibrary {
+  root: string;
+  categories: string[];
+  items: LibraryItem[];
+}
+/** Bibliothèque perso (%APPDATA%\com.ttsu.studio\library\<Catégorie>). */
+export const libraryList = () => invoke<UserLibrary>("library_list");
+export const libraryAdd = (category: string, files: string[]) => invoke<number>("library_add", { category, files });

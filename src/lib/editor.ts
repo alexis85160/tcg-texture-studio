@@ -303,6 +303,30 @@ export class EditorDocument {
     return doc;
   }
 
+  /** Document à plusieurs calques (PSD…), du bas vers le haut. */
+  static fromLayers(
+    width: number,
+    height: number,
+    name: string,
+    layers: { name: string; opacity: number; visible: boolean; blend: string; source: ImageBitmap | ImageData }[],
+  ) {
+    const doc = new EditorDocument(width, height, name);
+    for (const l of layers) {
+      const n = doc.makeNode("layer", l.name || `Calque ${doc.nodes.length + 1}`);
+      const c = ctx2d(n.canvas);
+      if (l.source instanceof ImageData) c.putImageData(l.source, 0, 0);
+      else c.drawImage(l.source, 0, 0);
+      n.version = c.getImageData(0, 0, width, height);
+      n.opacity = Math.max(0, Math.min(1, l.opacity));
+      n.visible = l.visible;
+      n.blend = (l.blend || "source-over") as BlendMode;
+      doc.nodes.push(n);
+      doc.activeId = n.id;
+    }
+    doc.pushHistory("Ouverture");
+    return doc;
+  }
+
   // ---------- accès aux nœuds ----------
 
   get active(): DocNode | undefined {
@@ -1009,8 +1033,15 @@ export class EditorDocument {
   }
 
   /** Crée un calque dessiné par une fonction (gabarit UV, etc.). */
-  addLayerWith(name: string, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, label = "Nouveau calque") {
+  addLayerWith(
+    name: string,
+    draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+    label = "Nouveau calque",
+    opts: { blend?: string; opacity?: number } = {},
+  ) {
     const n = this.makeNode("layer", name);
+    if (opts.blend) n.blend = opts.blend as BlendMode;
+    if (opts.opacity !== undefined) n.opacity = opts.opacity;
     draw(ctx2d(n.canvas), this.width, this.height);
     this.insertAboveActive(n);
     this.commitPixels(n, label);

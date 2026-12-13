@@ -1,6 +1,6 @@
 [package]
 name = "ttsu"
-version = "0.8.0"
+version = "0.9.0"
 description = "TCG Texture Studio Ultimate"
 authors = ["alexandre"]
 edition = "2024"
@@ -23,7 +23,8 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tga", "bmp", "tiff", "webp", "dds", "gif", "ico"] }
+psd = "0.3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -31,5 +32,5 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+panic = "unwind" # un fichier PSD corrompu ne doit pas fermer l'app
 strip = true

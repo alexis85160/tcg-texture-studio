@@ -30,10 +30,11 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - UV : maillage UV et coutures affichés sur l'image 2D (Ctrl+U), coutures visibles sur le modèle, décalage, échelle et rotation des UV avec application dans le modèle, export OBJ. Repères 2D : centre, tiers, marges. ✅
 - ⚠️ Les modèles exacts du jeu ne sont pas fournis : il faut les extraire (AssetRipper), puis les importer en OBJ, GLB ou FBX.
 
-## Phase 4 : bibliothèque ⏳
+## Phase 4 : bibliothèque ✅
 
-- Formats : png, jpg, jpeg, bmp, webp, svg (natifs), tga, dds, tif, psd (via des bibliothèques de décodage).
-- Assets : logos, stickers, effets, holographiques, textures, icônes, cadres.
+- Formats : png, jpg, jpeg, bmp, webp, gif, svg (natifs), tga, dds, tif, ico, psd avec calques (décodés en Rust). Export png, jpg, webp, tga, bmp, tif. ✅
+- Assets : logos, stickers, effets, holographiques, textures, icônes, cadres (≈ 60 intégrés, dessinés à la résolution du document) + bibliothèque perso par catégorie. ✅
+- Gestionnaire de textures : onglets Mod / Jeu, miniatures en cache, favoris, tri, vue liste, menu clic droit. ✅
 
 ## Phase 5 : générateurs ⏳
 

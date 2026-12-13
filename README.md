@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.8.0)
+## Ce que fait la version actuelle (0.9.0)
+
+**Bibliothèque et formats (0.9, phase 4)**
+
+- Formats ouverts et importés : PNG, JPG, WebP, BMP, GIF, SVG, et aussi TGA, DDS, TIF, ICO et PSD
+  (décodés par l'app ; les calques d'un PSD 8 bits RVB sont conservés avec opacité, visibilité et mode de fusion).
+- Export d'une copie en PNG, JPG, WebP, TGA, BMP ou TIF (Fichier › Exporter une copie).
+- Panneau « Bibliothèque » : logos, stickers, effets, holographiques, textures, icônes (symboles d'énergie)
+  et cadres, dessinés par l'app à la taille exacte du document (aucune perte de qualité). Un clic ajoute
+  l'élément en nouveau calque, avec le bon mode de fusion pour les effets et le holo.
+- Bibliothèque perso dans `%APPDATA%\com.ttsu.studio\library\<Catégorie>` : ajoute tes images, ou
+  enregistre le calque actif pour le réutiliser ; un sous-dossier = une nouvelle catégorie.
 
 **Barre de titre et gestionnaire de textures (0.8)**
 

@@ -5,6 +5,7 @@
 //! une sauvegarde de chaque fichier avant de l'écraser.
 
 mod game_assets;
+mod formats;
 
 use serde::Serialize;
 use std::fs;
@@ -530,6 +531,131 @@ fn make_thumbnail(dir: &Path, path: &str, size: u32) -> Result<String, String> {
     Ok(to_string(&out))
 }
 
+/// Décode TGA, DDS, TIF, PSD… (corps = octets du fichier, en-tête `ext`).
+#[tauri::command]
+async fn decode_image(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let ext = header(&request, "ext").unwrap_or_default();
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Données de l'image manquantes.".into());
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || formats::decode(&bytes, &ext))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+/// Convertit un PNG vers un autre format (en-têtes `ext` et `quality`).
+#[tauri::command]
+async fn convert_image(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let ext = header(&request, "ext").unwrap_or_else(|| "png".into());
+    let quality = header(&request, "quality").and_then(|q| q.parse().ok()).unwrap_or(92);
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Données de l'image manquantes.".into());
+    };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || formats::convert(&bytes, &ext, quality))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
+const LIBRARY_CATEGORIES: [&str; 7] = ["Logos", "Stickers", "Effets", "Holographiques", "Textures", "Icônes", "Cadres"];
+const LIBRARY_EXT: [&str; 13] = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "svg", "tga", "dds", "tif", "tiff", "psd", "ico"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LibraryItem {
+    category: String,
+    name: String,
+    path: String,
+    size: u64,
+    modified: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Library {
+    root: String,
+    categories: Vec<String>,
+    items: Vec<LibraryItem>,
+}
+
+/// Bibliothèque perso : %APPDATA%\…\library\<Catégorie>\images (sous-dossiers compris).
+#[tauri::command]
+fn library_list(app: tauri::AppHandle) -> Result<Library, String> {
+    let root = app_dir(&app, "library")?;
+    for c in LIBRARY_CATEGORIES {
+        let _ = fs::create_dir_all(root.join(c));
+    }
+    let mut categories: Vec<String> = LIBRARY_CATEGORIES.iter().map(|c| c.to_string()).collect();
+    let mut items = vec![];
+    for entry in fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let category = entry.file_name().to_string_lossy().to_string();
+        if !categories.contains(&category) {
+            categories.push(category.clone());
+        }
+        let mut stack = vec![dir];
+        while let Some(d) = stack.pop() {
+            for f in fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = f.path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if !LIBRARY_EXT.contains(&ext.as_str()) {
+                    continue;
+                }
+                let meta = f.metadata().ok();
+                items.push(LibraryItem {
+                    category: category.clone(),
+                    name: p.file_stem().unwrap_or_default().to_string_lossy().to_string(),
+                    path: to_string(&p),
+                    size: meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                    modified: meta
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0),
+                });
+            }
+        }
+    }
+    items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(Library { root: to_string(&root), categories, items })
+}
+
+/// Copie des images dans une catégorie de la bibliothèque. Renvoie le nombre de fichiers copiés.
+#[tauri::command]
+fn library_add(app: tauri::AppHandle, category: String, files: Vec<String>) -> Result<usize, String> {
+    if category.is_empty() || category.contains(['/', '\\', ':']) || category.contains("..") {
+        return Err("Catégorie invalide.".into());
+    }
+    let dir = app_dir(&app, "library")?.join(&category);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut n = 0;
+    for f in files {
+        let src = PathBuf::from(&f);
+        let Some(name) = src.file_name() else { continue };
+        let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let ext = src.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let mut dest = dir.join(name);
+        let mut i = 2;
+        while dest.exists() {
+            dest = dir.join(format!("{stem} ({i}){ext}"));
+            i += 1;
+        }
+        fs::copy(&src, &dest).map_err(|e| format!("{f} : {e}"))?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// Dimensions d'une image sans la décoder entièrement.
 #[tauri::command]
 fn image_size(path: String) -> Result<(u32, u32), String> {
@@ -558,7 +684,11 @@ pub fn run() {
             find_game_models,
             list_game_textures,
             thumbnail,
-            image_size
+            image_size,
+            decode_image,
+            convert_image,
+            library_list,
+            library_add
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

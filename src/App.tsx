@@ -24,6 +24,7 @@ import WindowControls from "./components/WindowControls";
 import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
+import LibraryPanel from "./components/LibraryPanel";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
   appDataDir,
@@ -37,10 +38,12 @@ import {
   resolveMod,
   writeTexture,
   type FileEntry,
+  convertImage,
   type GameTexture,
   type ModInfo,
   type TextureEntry,
 } from "./lib/api";
+import { EXPORT_FORMATS, flattenLoaded, IMAGE_EXT, isImageName, loadImage } from "./lib/formats";
 import { bytesToImage, EditorDocument, type Adjustments, type Tool, type ToolSettings } from "./lib/editor";
 import {
   activeTheme,
@@ -78,7 +81,6 @@ function loadView(): ViewPrefs {
     return DEFAULT_VIEW;
   }
 }
-const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "svg"];
 
 const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   color: "#e63946",
@@ -111,7 +113,7 @@ interface Toast {
 
 type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes";
 
-const PANEL_IDS = ["textures", "tool", "layers", "colors", "history"];
+const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
 
 const baseName = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
 const ext = (p: string) => (p.split(".").pop() ?? "").toLowerCase();
@@ -404,8 +406,9 @@ export default function App() {
           pushRecentProject(path);
           setRecent(recentProjects());
         } else {
-          const blob = new Blob([bytes as BlobPart], { type: ext(path) === "svg" ? "image/svg+xml" : undefined });
-          const d = EditorDocument.fromImage(await createImageBitmap(blob), baseName(path));
+          const img = await loadImage(bytes, path);
+          const d = EditorDocument.fromLayers(img.width, img.height, baseName(path), img.layers);
+          if (img.layers.length > 1) notify(`${img.layers.length} calques importés depuis ${baseName(path)}.`);
           if (mod && path.toLowerCase().startsWith(mod.texturesDir.toLowerCase())) d.filePath = path;
           replaceDoc(d);
         }
@@ -478,7 +481,7 @@ export default function App() {
 
   const importFiles = useCallback(
     async (files: FileList | File[]) => {
-      const list = [...files].filter((f) => f.type.startsWith("image/") || f.name.toLowerCase().endsWith(".ttsu"));
+      const list = [...files].filter((f) => f.type.startsWith("image/") || isImageName(f.name) || f.name.toLowerCase().endsWith(".ttsu"));
       let target = doc;
       for (const file of list) {
         try {
@@ -488,16 +491,16 @@ export default function App() {
             replaceDoc(target);
             continue;
           }
-          const img = await createImageBitmap(file);
+          const img = await loadImage(new Uint8Array(await file.arrayBuffer()), file.name);
           const name = file.name.replace(/\.[^.]+$/, "");
           if (!target) {
-            target = EditorDocument.fromImage(img, name);
+            target = EditorDocument.fromLayers(img.width, img.height, name, img.layers);
             replaceDoc(target);
           } else {
-            target.importImage(img, name);
+            target.importImage(await flattenLoaded(img), name);
           }
-        } catch {
-          notify(`Fichier illisible : ${file.name}`, "error");
+        } catch (e) {
+          notify(`Fichier illisible : ${file.name}${e instanceof Error || typeof e === "string" ? ` (${e})` : ""}`, "error");
         }
       }
     },
@@ -574,15 +577,19 @@ export default function App() {
 
   const exportCopy = useCallback(async () => {
     if (!doc) return;
-    const path = await saveDialog({
-      title: "Exporter une copie PNG",
+    const picked = await saveDialog({
+      title: "Exporter une copie",
       defaultPath: `${doc.name}.png`,
-      filters: [{ name: "Image PNG", extensions: ["png"] }],
+      filters: EXPORT_FORMATS.map((f) => ({ name: f.name, extensions: f.ext === "jpg" ? ["jpg", "jpeg"] : f.ext === "tif" ? ["tif", "tiff"] : [f.ext] })),
     });
-    if (!path) return;
+    if (!picked) return;
+    let format = ext(picked);
+    if (!EXPORT_FORMATS.some((f) => f.ext === format || (format === "jpeg" && f.ext === "jpg") || (format === "tiff" && f.ext === "tif"))) format = "png";
+    const path = ext(picked) === format ? picked : `${picked}.${format}`;
     try {
-      await writeTexture(path, await doc.toPng(), settings.backups);
-      notify("Copie exportée.");
+      const png = await doc.toPng();
+      await writeTexture(path, format === "png" ? png : await convertImage(png, format), settings.backups);
+      notify(`Copie exportée (${format.toUpperCase()}).`);
     } catch (e) {
       notify(`Échec de l'export : ${e}`, "error");
     }
@@ -768,6 +775,22 @@ export default function App() {
         />
       ),
     },
+    library: {
+      id: "library",
+      title: "Bibliothèque",
+      grow: true,
+      render: () => (
+        <LibraryPanel
+          doc={doc}
+          notify={notify}
+          onOpenPath={openPath}
+          onNewDocument={async (canvas, name) => {
+            if (!(await confirmDiscard())) return;
+            replaceDoc(EditorDocument.fromImage(canvas, name));
+          }}
+        />
+      ),
+    },
     tool: { id: "tool", title: "Outil", render: () => <ToolOptions tool={tool} settings={toolSettings} set={setToolSetting} doc={doc} onLoadStamp={() => stampRef.current?.click()} /> },
     layers: { id: "layers", title: "Calques", render: () => needDoc(doc && <LayersPanel doc={doc} />) },
     colors: { id: "colors", title: "Couleurs du calque", render: () => needDoc(doc && <AdjustPanel doc={doc} value={adjust} set={setAdjust} />) },
@@ -792,7 +815,7 @@ export default function App() {
         { label: "Enregistrer la texture sous…", onClick: () => (mod ? setDialog("saveAs") : setSetupOpen(true)), disabled: !doc },
         { label: "Enregistrer le projet", shortcut: "Ctrl+Alt+S", onClick: () => saveProject(false), disabled: !doc },
         { label: "Enregistrer le projet sous…", shortcut: "Ctrl+Maj+S", onClick: () => saveProject(true), disabled: !doc },
-        { label: "Exporter une copie PNG…", onClick: exportCopy, disabled: !doc },
+        { label: "Exporter une copie (PNG, JPG, TGA…)…", onClick: exportCopy, disabled: !doc },
         { separator: true },
         { label: "Importer une image…", shortcut: "Ctrl+I", onClick: () => importRef.current?.click() },
         { separator: true },
@@ -982,7 +1005,7 @@ export default function App() {
         <input
           ref={importRef}
           type="file"
-          accept="image/*,.ttsu"
+          accept={`image/*,.ttsu,${IMAGE_EXT.map((e) => "." + e).join(",")}`}
           multiple
           hidden
           onChange={(e) => {

@@ -17,7 +17,7 @@ export interface DockLayout {
 }
 
 export const DEFAULT_LAYOUT: DockLayout = {
-  left: ["textures"],
+  left: ["textures", "library"],
   right: ["tool", "layers", "colors", "history"],
   leftWidth: 270,
   rightWidth: 300,
@@ -47,8 +47,9 @@ export function loadLayout(allIds: string[]): DockLayout {
   // Ajoute les panneaux apparus dans une nouvelle version de l'appli.
   const known = new Set([...layout.left, ...layout.right]);
   const missing = allIds.filter((id) => !known.has(id));
-  const right = [...layout.right.filter((id) => allIds.includes(id)), ...missing];
-  return { ...layout, left: layout.left.filter((id) => allIds.includes(id)), right };
+  const toLeft = missing.filter((id) => DEFAULT_LAYOUT.left.includes(id));
+  const right = [...layout.right.filter((id) => allIds.includes(id)), ...missing.filter((id) => !toLeft.includes(id))];
+  return { ...layout, left: [...layout.left.filter((id) => allIds.includes(id)), ...toLeft], right };
 }
 
 export function useDockLayout(allIds: string[]) {

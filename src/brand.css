@@ -1016,3 +1016,20 @@ button:has(> svg) {
 .dock:has(.dock-panel.grow) .dock-tail {
   flex: 0 0 24px;
 }
+
+/* ---------- bibliothèque ---------- */
+.library {
+  --thumb: 84px;
+}
+.lib-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lib-cats .chip {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+.lib-grid .thumb img {
+  image-rendering: auto;
+}
