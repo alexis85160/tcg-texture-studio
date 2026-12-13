@@ -2009,5 +2009,8 @@
  "Normales": "Normais",
  "Entrées, sorties, ondes au clic, transitions de thème.": "Entradas, saídas, ondas ao clicar, transições de tema.",
  "Maximales": "Máximas",
- "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Tudo, mais os reflexos, a inclinação dos cartões e as celebrações."
+ "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Tudo, mais os reflexos, a inclinação dos cartões e as celebrações.",
+ "Correctif d'affichage": "Correção de exibição",
+ "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Tela inicial: os botões não são mais cortados, eles passam para a linha seguinte quando falta espaço.",
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Painel Texturas: os botões de cima não transbordam mais quando o painel é estreito."
 }

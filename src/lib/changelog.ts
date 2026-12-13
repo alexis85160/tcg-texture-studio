@@ -8,6 +8,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.1",
+    title: "Correctif d'affichage",
+    items: [
+      "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.",
+      "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.",
+    ],
+  },
+  {
     version: "1.0.0",
     title: "Version 1.0 : animations au maximum, visite guidée et notifications",
     items: [

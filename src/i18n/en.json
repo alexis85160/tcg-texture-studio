@@ -2009,5 +2009,8 @@
  "Normales": "Normal",
  "Entrées, sorties, ondes au clic, transitions de thème.": "Entrances, exits, click ripples, theme transitions.",
  "Maximales": "Maximum",
- "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Everything, plus shine, card tilt and celebrations."
+ "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Everything, plus shine, card tilt and celebrations.",
+ "Correctif d'affichage": "Display fix",
+ "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Welcome screen: buttons are no longer cut off, they wrap to a new line when space runs out.",
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Textures panel: the top buttons no longer overflow when the panel is narrow."
 }

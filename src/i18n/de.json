@@ -2009,5 +2009,8 @@
  "Normales": "Normal",
  "Entrées, sorties, ondes au clic, transitions de thème.": "Ein- und Ausblenden, Klickwellen, Designübergänge.",
  "Maximales": "Maximal",
- "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Alles, plus Glanz, Kartenneigung und Feiern."
+ "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Alles, plus Glanz, Kartenneigung und Feiern.",
+ "Correctif d'affichage": "Anzeigekorrektur",
+ "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Startbildschirm: Die Schaltflächen werden nicht mehr abgeschnitten, sie brechen bei Platzmangel in eine neue Zeile um.",
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Bereich Texturen: Die oberen Schaltflächen laufen nicht mehr über, wenn der Bereich schmal ist."
 }
