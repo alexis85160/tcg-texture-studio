@@ -3,7 +3,21 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.26.0)
+## Ce que fait la version actuelle (0.27.0)
+
+**Performances (0.27, phase 14)**
+
+- **Filtres lourds sur la carte graphique** (WebGPU) : Effets › Flou gaussien, Netteté (masque
+  flou), Réduction du bruit (médian), Égaliser l'éclairage (retire ombres et dégradés d'une photo).
+  Aperçu en taille réelle avec avant / après et le moteur utilisé. Sans WebGPU, le calcul passe
+  par le processeur, en arrière-plan. Ces filtres s'enregistrent aussi dans les macros.
+- **Multithread** : les effets (galerie, aperçu, application, macros, lots) sont calculés dans des
+  Web Workers, plusieurs à la fois. L'interface reste fluide.
+- **3D allégée (LOD)** : un modèle de plus de 40 000 triangles reçoit une version allégée
+  (meshoptimizer, UV conservées) affichée pendant que tu tournes autour, avec moins de pixels.
+  Le modèle complet revient à l'arrêt. Mode Économie pour les PC modestes.
+- **Paramètres › Performances** : activer ou couper le GPU et le multithread, qualité de la vue 3D,
+  test de vitesse de chaque moteur.
 
 **Macros et remplacement automatique (0.26, phase 13)**
 

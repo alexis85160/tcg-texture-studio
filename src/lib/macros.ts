@@ -1,7 +1,9 @@
 // Macros : une suite d'actions enregistrée puis rejouée, sur la texture ouverte ou en lot.
 
 import { EditorDocument, type Adjustments } from "./editor";
-import { EFFECTS, runIn, type ParamValue } from "./effects";
+import { EFFECTS, type ParamValue } from "./effects";
+import { runEffectAsync, runFilter, type FilterResult } from "./compute";
+import { findFilter, type FilterParams } from "./kernels";
 import { t } from "./i18n";
 
 export type MacroStep =
@@ -10,6 +12,7 @@ export type MacroStep =
   | { type: "resize"; w: number; h: number; sx: number; sy: number }
   | { type: "effect"; id: string; params: Record<string, ParamValue>; seed: number; source: "visible" | "layer" }
   | { type: "plugin"; key: string; kind: "filter" | "command"; label: string; params?: Record<string, unknown> }
+  | { type: "filter"; id: string; params: FilterParams }
   | { type: "flatten" };
 
 export interface Macro {
@@ -55,13 +58,15 @@ export function describeStep(s: MacroStep): string {
       return t("Effet · {0}", t(EFFECTS.find((e) => e.id === s.id)?.name ?? s.id));
     case "plugin":
       return t("Plugin · {0}", s.label);
+    case "filter":
+      return t("Filtre · {0}", t(findFilter(s.id)?.name ?? s.id));
     case "flatten":
       return t("Fusionner les calques");
   }
 }
 
 /** Ajoute un calque d'effet (même calcul que la fenêtre Effets). */
-export function applyEffect(doc: EditorDocument, id: string, params: Record<string, ParamValue>, seed: number, source: "visible" | "layer") {
+export async function applyEffect(doc: EditorDocument, id: string, params: Record<string, ParamValue>, seed: number, source: "visible" | "layer") {
   const effect = EFFECTS.find((e) => e.id === id);
   if (!effect) throw new Error(t("Effet inconnu : {0}", id));
   let src: HTMLCanvasElement;
@@ -73,7 +78,7 @@ export function applyEffect(doc: EditorDocument, id: string, params: Record<stri
     src.getContext("2d")!.drawImage(a.canvas, 0, 0);
   } else src = doc.flatten();
   const bounds = doc.selectionBounds();
-  const o = runIn(src, bounds, effect, params, seed);
+  const o = await runEffectAsync(src, bounds, effect, params, seed);
   const sel = doc.selection;
   doc.addLayerWith(
     `Effet · ${effect.name}`,
@@ -90,6 +95,18 @@ export function applyEffect(doc: EditorDocument, id: string, params: Record<stri
   );
   EditorDocument.recorder?.({ type: "effect", id, params: { ...params }, seed, source });
   return effect;
+}
+
+/** Phase 14 : filtre lourd (GPU ou worker) sur le calque actif, dans la sélection. */
+export async function applyFilter(doc: EditorDocument, id: string, params: FilterParams): Promise<FilterResult> {
+  const f = findFilter(id);
+  if (!f) throw new Error(t("Filtre inconnu : {0}", id));
+  const src = doc.pluginPixels();
+  if (!src) throw new Error(t("Choisis un calque d'image."));
+  const r = await runFilter(src, id, params);
+  doc.pluginSetPixels(r.image, `Filtre ${f.name}`);
+  EditorDocument.recorder?.({ type: "filter", id, params: { ...params } });
+  return r;
 }
 
 export interface MacroContext {
@@ -117,7 +134,10 @@ export async function runMacro(doc: EditorDocument, macro: Macro, ctx: MacroCont
           else doc.resize(doc.width * s.sx, doc.height * s.sy);
           break;
         case "effect":
-          applyEffect(doc, s.id, s.params, s.seed, s.source);
+          await applyEffect(doc, s.id, s.params, s.seed, s.source);
+          break;
+        case "filter":
+          await applyFilter(doc, s.id, s.params);
           break;
         case "plugin":
           if (s.kind === "filter") {

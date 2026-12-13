@@ -8,6 +8,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.27.0",
+    title: "Plus rapide : GPU, multithread et 3D allégée",
+    items: [
+      "Nouveaux filtres lourds dans le menu Effets : Flou gaussien, Netteté, Réduction du bruit, Égaliser l'éclairage. Ils sont calculés par la carte graphique (WebGPU) quand c'est possible.",
+      "Les effets et leurs vignettes sont calculés en arrière-plan sur plusieurs cœurs : l'interface ne fige plus.",
+      "Vue 3D : les gros modèles sont allégés pendant que tu tournes autour, puis affichés en entier.",
+      "Paramètres › Performances : GPU, multithread, qualité 3D et test de vitesse.",
+    ],
+  },
+  {
     version: "0.26.0",
     title: "Macros et remplacement automatique",
     items: [

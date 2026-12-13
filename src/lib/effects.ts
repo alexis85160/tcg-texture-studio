@@ -41,7 +41,8 @@ export const GROUPS: Group[] = ["Brillants", "Métaux", "Matières", "Vieillisse
 // ---------- outils ----------
 
 function canvas(w: number, h: number) {
-  const c = document.createElement("canvas");
+  // Dans un worker (phase 14), pas de DOM : on dessine sur un OffscreenCanvas.
+  const c = (typeof document === "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas")) as HTMLCanvasElement;
   c.width = Math.max(1, w);
   c.height = Math.max(1, h);
   return c;

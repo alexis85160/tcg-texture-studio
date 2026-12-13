@@ -215,6 +215,12 @@ export interface Settings {
   dropMacro?: string;
   /** Mettre l'image à la taille de la texture du jeu (par défaut : oui). */
   dropFitSize?: boolean;
+  /** Phase 14 : calculs dans des workers (par défaut : oui). */
+  useWorkers?: boolean;
+  /** Phase 14 : filtres lourds sur la carte graphique, WebGPU (par défaut : oui). */
+  useGpu?: boolean;
+  /** Phase 14 : qualité de la vue 3D. "auto" allège les gros modèles pendant les mouvements. */
+  quality3d?: "auto" | "high" | "low";
   /** Version du format des préférences (migrations). */
   v?: number;
 }

@@ -7,6 +7,7 @@ import {
   Download,
   FolderOpen,
   Gamepad2,
+  Gauge,
   Globe,
   HardDrive,
   Info,
@@ -22,12 +23,14 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { appDataDir, isDesktop, pruneBackups, readFile, writeTexture, type PruneResult } from "../lib/api";
-import { coverage, type Language, systemLanguage, TOTAL_STRINGS, tr } from "../lib/i18n";
+import { coverage, type Language, systemLanguage, t, TOTAL_STRINGS, tr } from "../lib/i18n";
+import { benchmark, ENGINE_LABEL, WORKER_COUNT, type Engine } from "../lib/compute";
+import { gpuInfo, type GpuInfo } from "../lib/gpu";
 import { ACCENTS, DEFAULT_SETTINGS, settingsFromJson, settingsToJson, THEMES, type Settings, type Theme } from "../lib/settings";
 
 declare const __APP_VERSION__: string;
 
-type SectionId = "appearance" | "language" | "editor" | "files" | "game" | "updates" | "about";
+type SectionId = "appearance" | "language" | "editor" | "files" | "game" | "updates" | "performance" | "about";
 
 interface Row {
   /** Texte cherché (français ; la traduction affichée est cherchée aussi). */
@@ -147,6 +150,19 @@ export function SettingsDialog({
   notify?: (text: string, kind?: "ok" | "error" | "warn") => void;
 }) {
   const set = (patch: Partial<Settings>) => onChange({ ...value, ...patch });
+  const [gpu, setGpu] = useState<GpuInfo | null>(null);
+  const [bench, setBench] = useState<"run" | { engine: Engine; ms: number }[] | null>(null);
+  useEffect(() => {
+    gpuInfo().then(setGpu);
+  }, []);
+  const runBench = async () => {
+    setBench("run");
+    try {
+      setBench(await benchmark());
+    } catch {
+      setBench(null);
+    }
+  };
   const [section, setSection] = useState<SectionId>(() => (sessionStorage.getItem("ttsu.settingsTab") as SectionId) || "appearance");
   const [query, setQuery] = useState("");
   const [usage, setUsage] = useState<PruneResult | null>(null);
@@ -643,6 +659,62 @@ export function SettingsDialog({
                   <button onClick={onWhatsNew}>
                     <Sparkles size={14} /> Quoi de neuf
                   </button>
+                )}
+              </div>
+            </Line>
+          ),
+        },
+      ],
+    },
+    {
+      id: "performance",
+      title: "Performances",
+      icon: <Gauge size={16} />,
+      rows: [
+        {
+          label: "Calcul en arrière-plan (multithread)",
+          hint: "Effets et filtres calculés dans des Web Workers : l'interface ne fige plus.",
+          render: () => (
+            <Line label="Calcul en arrière-plan (multithread)" hint={t("Effets et filtres calculés sur {0} cœurs en parallèle : l'interface ne fige plus.", WORKER_COUNT)}>
+              <Toggle checked={value.useWorkers !== false} onChange={(v) => set({ useWorkers: v })} />
+            </Line>
+          ),
+        },
+        {
+          label: "Accélération par la carte graphique (WebGPU)",
+          render: () => (
+            <Line
+              label="Accélération par la carte graphique (WebGPU)"
+              hint={gpu === null ? t("Recherche de la carte graphique…") : gpu.ok ? t("Disponible : {0}", gpu.name) : t("Indisponible sur ce PC : les filtres passent par le processeur.")}
+            >
+              <Toggle checked={value.useGpu !== false} onChange={(v) => set({ useGpu: v })} />
+            </Line>
+          ),
+        },
+        {
+          label: "Qualité de la vue 3D",
+          render: () => (
+            <Line label="Qualité de la vue 3D" hint="Auto : les gros modèles sont allégés pendant que tu tournes autour, puis affichés en entier.">
+              <select value={value.quality3d ?? "auto"} onChange={(e) => set({ quality3d: e.target.value as Settings["quality3d"] })}>
+                <option value="auto">Auto</option>
+                <option value="high">Haute (toujours tout le modèle)</option>
+                <option value="low">Économie (modèle allégé, moins de pixels)</option>
+              </select>
+            </Line>
+          ),
+        },
+        {
+          label: "Tester la vitesse",
+          render: () => (
+            <Line label="Tester la vitesse" hint="Flou de 16 px sur une image de 1024 × 1024, avec chaque moteur.">
+              <div className="row gap-s">
+                <button disabled={bench === "run"} onClick={runBench}>
+                  <Gauge size={14} /> {bench === "run" ? "Test en cours…" : "Lancer le test"}
+                </button>
+                {Array.isArray(bench) && (
+                  <span className="bench" data-no-i18n>
+                    {bench.map((b) => `${tr(ENGINE_LABEL[b.engine])} : ${Math.round(b.ms)} ms`).join(" · ")}
+                  </span>
                 )}
               </div>
             </Line>

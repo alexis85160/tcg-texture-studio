@@ -1,12 +1,13 @@
 // Vue 3D : affiche la texture en cours d'édition sur un modèle, en temps réel,
 // et permet de peindre directement sur le modèle.
 
-import { tr } from "../lib/i18n";
+import { t, tr } from "../lib/i18n";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Brush, Camera, Crosshair, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { buildLod, disposeLod, setLight, type LodStats } from "../lib/lod";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
@@ -126,6 +127,8 @@ interface Props {
   activeFace?: string | null;
   /** Double-clic sur le modèle : choisir la face. */
   onPickFace?: (name: string | null) => void;
+  /** Phase 14 : qualité de la vue (allègement des gros modèles). */
+  quality?: "auto" | "high" | "low";
 }
 
 let appliedRequest = 0;
@@ -215,7 +218,11 @@ function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, o
   controls.update();
 }
 
-export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel, activeFace = null, onPickFace }: Props) {
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel, activeFace = null, onPickFace, quality = "auto" }: Props) {
+  // Phase 14 : état de l'allègement, lu par la boucle de rendu.
+  const perf = useRef({ quality, root: null as THREE.Object3D | null, heavy: false, light: false, interacting: false });
+  perf.current.quality = quality;
+  const [lodStats, setLodStats] = useState<LodStats | null>(null);
   const [vs, setVs] = useState<ViewerSettings>(() => {
     try {
       const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
@@ -387,12 +394,31 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     ro.observe(host);
     resize();
 
+    controls.addEventListener("start", () => (perf.current.interacting = true));
+    controls.addEventListener("end", () => (perf.current.interacting = false));
+    const dpr = window.devicePixelRatio || 1;
+    let lowRes = false;
     let raf = 0;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const moving = controls.update();
       faceUniforms.uTime.value = performance.now() / 1000;
       if (faceUniforms.uFaceOn.value > 0.5) needsRender = true;
+      // Phase 14 : modèle allégé et moins de pixels pendant les mouvements.
+      const pf = perf.current;
+      const active = pf.interacting || moving || controls.autoRotate;
+      const wantLight = pf.heavy && (pf.quality === "low" || (pf.quality === "auto" && active));
+      if (pf.root && wantLight !== pf.light) {
+        setLight(pf.root, wantLight);
+        pf.light = wantLight;
+        needsRender = true;
+      }
+      const wantLowRes = pf.quality === "low" || (pf.quality === "auto" && pf.heavy && active);
+      if (wantLowRes !== lowRes && dpr > 1) {
+        lowRes = wantLowRes;
+        renderer.setPixelRatio(lowRes ? 1 : dpr);
+        needsRender = true;
+      }
       if (needsRender || moving || controls.autoRotate) {
         renderer.render(scene, camera);
         needsRender = false;
@@ -508,6 +534,10 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     } else info = builtinModel(vs.model);
 
     if (t.model) {
+      disposeLod(t.model.object);
+      perf.current.root = null;
+      perf.current.heavy = perf.current.light = false;
+      setLodStats(null);
       t.scene.remove(t.model.object);
       t.seamLines.forEach((l) => l.parent?.remove(l));
       t.seamLines = [];
@@ -565,6 +595,17 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     }
     onUvLayout(layout, info.flipY);
     t.requestRender();
+    // Phase 14 : version allégée des gros modèles (calculée après l'affichage).
+    const root = info.object;
+    buildLod(root)
+      .then((stats) => {
+        if (!stats || three.current?.model?.object !== root) return disposeLod(root);
+        perf.current.root = root;
+        perf.current.heavy = true;
+        setLodStats(stats);
+        three.current?.requestRender();
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vs.model, custom, gameModel, cardData]);
 
@@ -1156,7 +1197,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         </div>
       )}
       {vs.paint && !PAINTABLE.includes(tool) && <div className="v3d-hint">Choisis un pinceau, la gomme, le clone, le flou, le remplissage… pour peindre en 3D.</div>}
-      <div className="v3d-info">{vs.model === "gamecard" ? cardInfo : `${gameStatus ? `${gameStatus} · ` : ""}${triangles.toLocaleString("fr-FR")} triangles`}{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}
+      <div className="v3d-info">{vs.model === "gamecard" ? cardInfo : `${gameStatus ? `${gameStatus} · ` : ""}${triangles.toLocaleString("fr-FR")} triangles${lodStats && quality !== "high" ? ` · ${t(quality === "low" ? "allégé à {0}" : "allégé à {0} en mouvement", lodStats.light.toLocaleString("fr-FR"))}` : ""}`}{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}
         {hoverFace ? ` · face : ${hoverFace}${hoverFace === activeFace ? " (choisie)" : " · double-clic pour la choisir"}` : activeFace ? ` · face choisie : ${activeFace}` : ""}</div>
 
       {panel && (

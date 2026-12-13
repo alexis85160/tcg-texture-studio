@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.26.0.
+Mise à jour : 13 décembre 2026, version 0.27.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -21,7 +21,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
 | 12 | Plugins | ✅ terminée (JavaScript ; Lua, C# et Python écartés) |
 | 13 | Scripting | ✅ terminée |
-| 14 | Performances | 🔨 commencée |
+| 14 | Performances | ✅ (0.27) |
 | 15 | Fonctionnalités « Ultimate » | 🔨 commencée |
 
 ## Phase 1 : fondation ✅
@@ -164,7 +164,7 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Macros (enregistrer une suite d'actions et la rejouer, aussi en lot) | ✅ (0.26) |
 | Remplacement automatique (dossier de dépôt surveillé, conversion, taille du jeu, macro) | ✅ (0.26) |
 
-## Phase 14 : performances 🔨
+## Phase 14 : performances ✅
 
 L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour le Canvas, WebGL et WebGPU. Il n'y a donc pas besoin de moteurs OpenGL ou Vulkan séparés.
 
@@ -174,9 +174,9 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 | Chargement progressif (miniatures à l'affichage, pages de textures du jeu) | ✅ (0.8) |
 | Décodage des formats lourds (PSD, DDS, TGA…) en Rust | ✅ (0.9) |
 | Index des assets du jeu en Rust, en tâche de fond | ✅ |
-| Web Workers (multithreading des filtres) | ⏳ |
-| WebGPU pour les filtres lourds | ⏳ |
-| LOD pour la 3D | ⏳ |
+| Web Workers (multithreading des effets et filtres) | ✅ (0.27) |
+| WebGPU pour les filtres lourds (flou, netteté, bruit, éclairage) | ✅ (0.27) |
+| LOD pour la 3D (modèle allégé pendant les mouvements, mode Économie) | ✅ (0.27) |
 
 ## Phase 15 : fonctionnalités « Ultimate » 🔨
 

@@ -74,6 +74,11 @@ import { WhatsNewDialog } from "./components/WhatsNew";
 import { findUpdate, UpdateDialog } from "./components/Updater";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
+import { FILTERS, type FilterDef } from "./lib/kernels";
+import { FilterDialog } from "./components/FilterDialog";
+import { setWorkersEnabled } from "./lib/compute";
+import { setGpuEnabled } from "./lib/gpu";
+import { applyFilter } from "./lib/macros";
 import {
   activeTheme,
   applyTheme,
@@ -168,6 +173,10 @@ export default function App() {
   }, [languages, languageCode]);
   const [themesDir, setThemesDir] = useState<string | null>(null);
   useEffect(() => applyTheme(settings), [settings, themesVersion]);
+  useEffect(() => {
+    setWorkersEnabled(settings.useWorkers !== false);
+    setGpuEnabled(settings.useGpu !== false);
+  }, [settings.useWorkers, settings.useGpu]);
   // En mode "Auto", on suit les changements clair/sombre de Windows.
   useEffect(() => onSystemThemeChange(() => applyTheme(settings)), [settings]);
 
@@ -616,6 +625,15 @@ export default function App() {
   useEffect(() => pluginHost.subscribe(() => setPluginActions(pluginHost.actions)), [pluginHost]);
   useEffect(() => () => pluginHost.stopAll(), [pluginHost]);
   const [pluginFilter, setPluginFilter] = useState<{ action: PluginAction; source: ImageData } | null>(null);
+  const [heavyFilter, setHeavyFilter] = useState<{ filter: FilterDef; source: ImageData } | null>(null);
+  const openFilter = useCallback(
+    (f: FilterDef) => {
+      const src = docRef.current?.pluginPixels();
+      if (!src) return notify("Ouvre une texture et choisis un calque d'image.", "warn");
+      setHeavyFilter({ filter: f, source: src });
+    },
+    [notify],
+  );
 
   /** Relit les plugins (et installe l'exemple et les types de l'API au premier lancement). */
   const reloadPlugins = useCallback(async () => {
@@ -1612,6 +1630,8 @@ export default function App() {
       items: [
         { label: "Galerie d'effets…", shortcut: "Ctrl+Maj+E", onClick: () => openEffects(), disabled: !doc },
         { separator: true },
+        ...FILTERS.filter((f) => f.group === "Filtres").map((f) => ({ label: `${f.name}…`, onClick: () => openFilter(f), disabled: !doc })),
+        { separator: true },
         ...FX_GROUPS.map((g) => ({
           label: g,
           disabled: !doc,
@@ -1825,6 +1845,7 @@ export default function App() {
                         requestModel={modelRequest}
                         activeFace={activeFace}
                         onPickFace={pickFace}
+                        quality={settings.quality3d ?? "auto"}
                       />
                     </Suspense>
                   </div>
@@ -2013,6 +2034,20 @@ export default function App() {
             if (ok) EditorDocument.recorder?.({ type: "plugin", key: pluginFilter.action.key, kind: "filter", label: pluginFilter.action.label, params });
             setPluginFilter(null);
             if (ok) notify(`${pluginFilter.action.label} appliqué.`);
+          }}
+        />
+      )}
+      {heavyFilter && (
+        <FilterDialog
+          filter={heavyFilter.filter}
+          source={heavyFilter.source}
+          onClose={() => setHeavyFilter(null)}
+          onApply={async (params) => {
+            const d = docRef.current;
+            if (!d) return;
+            await applyFilter(d, heavyFilter.filter.id, params);
+            setHeavyFilter(null);
+            notify(t("{0} appliqué.", t(heavyFilter.filter.name)));
           }}
         />
       )}

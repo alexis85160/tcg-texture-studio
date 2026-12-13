@@ -2,7 +2,8 @@ import { applyEffect } from "../lib/macros";
 import { Dices, Eye, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorDocument } from "../lib/editor";
-import { defaults, EFFECTS, GROUPS, preview, type Effect, type Group, type ParamValue } from "../lib/effects";
+import { defaults, EFFECTS, GROUPS, type Box, type Effect, type Group, type ParamValue } from "../lib/effects";
+import { runEffectAsync } from "../lib/compute";
 import { Modal } from "./Dialogs";
 
 const PREFS = "ttsu.effects";
@@ -18,15 +19,36 @@ function scaled(src: HTMLCanvasElement, max: number) {
   return c;
 }
 
-/** Vignette d'un effet, calculée après les autres pour ne pas figer l'interface. */
-function EffectThumb({ src, effect, order }: { src: HTMLCanvasElement; effect: Effect; order: number }) {
+/**
+ * Phase 14 : calcule l'effet en arrière-plan (worker) puis le compose sur la
+ * cible. Renvoie false si un calcul plus récent l'a remplacé.
+ */
+async function previewAsync(src: HTMLCanvasElement, e: Effect, p: Record<string, ParamValue>, seed: number, target: HTMLCanvasElement, box: Box | null, alive: () => boolean) {
+  const o = await runEffectAsync(src, box, e, p, seed);
+  if (!alive()) return false;
+  target.width = src.width;
+  target.height = src.height;
+  const g = target.getContext("2d")!;
+  g.clearRect(0, 0, target.width, target.height);
+  g.drawImage(src, 0, 0);
+  g.globalAlpha = o.opacity;
+  g.globalCompositeOperation = o.blend;
+  g.drawImage(o.canvas, o.box.x, o.box.y);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
+  return true;
+}
+
+/** Vignette d'un effet, calculée en arrière-plan (plusieurs à la fois). */
+function EffectThumb({ src, effect }: { src: HTMLCanvasElement; effect: Effect }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const id = setTimeout(() => {
-      if (ref.current) preview(src, effect, defaults(effect), 7, ref.current);
-    }, 30 + order * 25);
-    return () => clearTimeout(id);
-  }, [src, effect, order]);
+    let alive = true;
+    if (ref.current) previewAsync(src, effect, defaults(effect), 7, ref.current, null, () => alive).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [src, effect]);
   return <canvas ref={ref} className="checker" />;
 }
 
@@ -87,9 +109,11 @@ export function EffectsDialog({
     setParams({ ...defaults(e), ...(memo.current[e.id] ?? {}) });
   };
 
-  // Aperçu (légèrement différé pendant qu'on glisse un curseur).
+  // Aperçu (légèrement différé pendant qu'on glisse un curseur, calculé en arrière-plan).
+  const [computing, setComputing] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => {
+    let alive = true;
+    const t = setTimeout(async () => {
       const c = big.current;
       if (!c) return;
       if (peek) {
@@ -98,7 +122,17 @@ export function EffectsDialog({
         const g = c.getContext("2d")!;
         g.clearRect(0, 0, c.width, c.height);
         g.drawImage(small, 0, 0);
-      } else preview(small, effect, params, seed, c, smallBox);
+      } else {
+        setComputing(true);
+        try {
+          if (!(await previewAsync(small, effect, params, seed, c, smallBox, () => alive))) return;
+        } catch (e) {
+          notify(`Effet impossible : ${e instanceof Error ? e.message : e}`, "error");
+          return;
+        } finally {
+          if (alive) setComputing(false);
+        }
+      }
       // Zone qui sera touchée : la sélection (ou la face choisie).
       if (doc.selection && !peek) {
         const g = c.getContext("2d")!;
@@ -112,16 +146,20 @@ export function EffectsDialog({
         g.drawImage(m, 0, 0);
       }
     }, 40);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [small, effect, params, seed, peek, doc, smallBox]);
 
   const apply = () => {
     setBusy(true);
     localStorage.setItem(PREFS, JSON.stringify({ id: effect.id, params: { ...memo.current, [effect.id]: params } }));
-    // On laisse l'interface afficher « En cours » avant le calcul.
-    setTimeout(() => {
+    // Calcul en arrière-plan : l'interface reste fluide.
+    setTimeout(async () => {
       try {
-        applyEffect(doc, effect.id, params, seed, source);
+        await applyEffect(doc, effect.id, params, seed, source);
         notify(`Effet « ${effect.name} » ajouté sur un nouveau calque. Règle son opacité ou supprime-le à tout moment.`);
         onClose();
       } catch (e) {
@@ -145,9 +183,9 @@ export function EffectsDialog({
             ))}
           </div>
           <div className="fx-grid">
-            {list.map((e, i) => (
+            {list.map((e) => (
               <button key={e.id} className={`fx-card ${e.id === id ? "on" : ""}`} onClick={() => choose(e)} title={e.desc} data-fx={e.id}>
-                <EffectThumb src={tiny} effect={e} order={i} />
+                <EffectThumb src={tiny} effect={e} />
                 <span>{e.name}</span>
               </button>
             ))}
@@ -168,6 +206,7 @@ export function EffectsDialog({
             <button onClick={() => setSeed(Math.floor(Math.random() * 1e6))} title="Autre tirage (position des rayures, paillettes, usure…)">
               <Dices size={14} /> Varier
             </button>
+            {computing && <span className="fx-computing">Calcul…</span>}
           </div>
         </div>
 
