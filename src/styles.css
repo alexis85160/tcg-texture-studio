@@ -486,8 +486,8 @@ input[type="color"] {
   background-color: var(--checker-a);
   background-image: linear-gradient(45deg, var(--checker-b) 25%, transparent 25%), linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
     linear-gradient(45deg, transparent 75%, var(--checker-b) 75%), linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-size: var(--checker-size, 16px) var(--checker-size, 16px);
+  background-position: 0 0, 0 var(--checker-half, 8px), var(--checker-half, 8px) calc(var(--checker-half, 8px) * -1), calc(var(--checker-half, 8px) * -1) 0;
 }
 .pixelated {
   image-rendering: pixelated;

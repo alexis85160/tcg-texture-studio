@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.23.0)
+## Ce que fait la version actuelle (0.24.0)
+
+**Nouveaux paramètres (0.24)**
+
+- Fenêtre des paramètres refaite : catégories (Apparence, Langue, Éditeur, Sauvegardes, Jeu et
+  mod, Mises à jour, Avancé), recherche d'un réglage, interrupteurs et explications sous chaque
+  réglage. Elle ne dépasse plus de l'écran (toutes les fenêtres défilent si besoin).
+- Vrais aperçus des thèmes (mini fenêtre aux couleurs du thème) au lieu des petites cases vides.
+- Nouveaux réglages : fond de la zone de travail, couleurs et taille du damier de transparence,
+  durée des messages, demander avant de quitter, surveiller le jeu, dossier du mod, place des
+  sauvegardes et « Nettoyer maintenant », accès aux dossiers de l'appli, export / import des
+  paramètres et remise à zéro.
 
 **L'appli en plusieurs langues (0.23)**
 

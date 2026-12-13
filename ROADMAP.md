@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.23.0.
+Mise à jour : 13 décembre 2026, version 0.24.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 

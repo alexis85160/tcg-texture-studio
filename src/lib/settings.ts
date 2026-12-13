@@ -197,6 +197,17 @@ export interface Settings {
   autoUpdate?: boolean;
   /** Langue de l'interface ("auto" ou absent : celle de Windows). */
   language?: string;
+  /** Fond de la zone de travail ("" : celui du thème). */
+  workspaceBg?: string;
+  /** Damier de transparence : couleurs ("theme", "light", "dark") et taille des cases en px. */
+  checker?: "theme" | "light" | "dark";
+  checkerSize?: number;
+  /** Durée d'affichage des messages, en secondes (les erreurs restent deux fois plus longtemps). */
+  toastSeconds?: number;
+  /** Demander avant de quitter avec des modifications non enregistrées (par défaut : oui). */
+  confirmQuit?: boolean;
+  /** Surveiller si le jeu est lancé (pastille de la barre d'état, par défaut : oui). */
+  watchGame?: boolean;
   /** Version du format des préférences (migrations). */
   v?: number;
 }
@@ -234,6 +245,24 @@ export function loadSettings(): Settings {
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+/** Préférences en JSON (export), sans les données internes. */
+export function settingsToJson(s: Settings) {
+  const { seenVersion: _seen, v: _v, ...rest } = s;
+  return JSON.stringify({ app: "TCG Texture Studio", settings: rest }, null, 2);
+}
+
+/** Relit un export de préférences. */
+export function settingsFromJson(text: string, current: Settings): Settings {
+  const data = JSON.parse(text);
+  const raw = data && typeof data === "object" && data.settings && typeof data.settings === "object" ? data.settings : data;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Fichier de paramètres invalide.");
+  const out: Settings = { ...current };
+  for (const k of Object.keys(DEFAULT_SETTINGS).concat(Object.keys(raw)) as (keyof Settings)[]) {
+    if (k in raw && k !== "v" && k !== "seenVersion") (out as unknown as Record<string, unknown>)[k] = raw[k];
+  }
+  return out;
 }
 
 export function saveSettings(s: Settings) {
@@ -277,6 +306,17 @@ export function applyTheme(s: Settings, preview?: Theme) {
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent-text", readableOn(accent));
   root.style.setProperty("--accent-2", theme.colors["accent-2"] ?? BRAND.violet);
+  if (s.workspaceBg) root.style.setProperty("--workspace", s.workspaceBg);
+  if (s.checker === "light") {
+    root.style.setProperty("--checker-a", "#ffffff");
+    root.style.setProperty("--checker-b", "#d6d6d6");
+  } else if (s.checker === "dark") {
+    root.style.setProperty("--checker-a", "#2b2b2f");
+    root.style.setProperty("--checker-b", "#1d1d21");
+  }
+  const cs = s.checkerSize ?? 16;
+  root.style.setProperty("--checker-size", `${cs}px`);
+  root.style.setProperty("--checker-half", `${cs / 2}px`);
   root.dataset.motion = s.animations === false ? "off" : "on";
   root.style.setProperty("--radius", `${theme.radius ?? 6}px`);
   root.style.setProperty("--font", theme.font ? `"${theme.font}", "Segoe UI", system-ui, sans-serif` : `"Segoe UI", system-ui, sans-serif`);

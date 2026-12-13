@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.0",
+    title: "Paramètres tout neufs",
+    items: [
+      "Paramètres rangés par catégories, avec une recherche et une explication sous chaque réglage.",
+      "Vrais aperçus des thèmes, et la fenêtre ne dépasse plus de l'écran.",
+      "Nouveaux réglages : fond de la zone de travail, damier de transparence, durée des messages, demander avant de quitter, export et import des paramètres.",
+    ],
+  },
+  {
     version: "0.23.0",
     title: "L'appli parle ta langue",
     items: [

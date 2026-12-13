@@ -150,6 +150,8 @@ export default function App() {
     setSettingsState(s);
     saveSettings(s);
   }, []);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [themesVersion, setThemesVersion] = useState(0);
   // Langue de l'interface (intégrées + fichiers perso du dossier « languages »).
   const [userLanguages, setUserLanguages] = useState<Language[]>([]);
@@ -269,7 +271,8 @@ export default function App() {
   const notify = useCallback((text: string, kind: Toast["kind"] = "ok") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "ok" ? 3500 : 8000);
+    const base = (settingsRef.current.toastSeconds ?? 3.5) * 1000;
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "ok" ? base : Math.max(base * 2, 6000));
   }, []);
 
   /** Cherche une nouvelle version. `manual` : on dit aussi quand tout est à jour ou en cas d'erreur. */
@@ -397,8 +400,12 @@ export default function App() {
 
   // Le jeu est-il ouvert ? (pastille de la barre d'état)
   const [gameOpen, setGameOpen] = useState<boolean | null>(null);
+  const watchGame = settings.watchGame !== false;
   useEffect(() => {
-    if (!isDesktop) return;
+    if (!isDesktop || !watchGame) {
+      setGameOpen(null);
+      return;
+    }
     let live = true;
     const tick = () => gameRunning().then((v) => live && setGameOpen(v)).catch(() => {});
     tick();
@@ -407,7 +414,7 @@ export default function App() {
       live = false;
       window.clearInterval(id);
     };
-  }, []);
+  }, [watchGame]);
 
   useEffect(() => {
     refreshTextures();
@@ -552,7 +559,7 @@ export default function App() {
     if (!isDesktop) return;
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
       const d = docRef.current;
-      if (!d?.dirty) return;
+      if (!d?.dirty || settingsRef.current.confirmQuit === false) return;
       const quit = await ask(
         tr(`« ${d.name} » a des modifications non enregistrées. Quitter quand même ? (une sauvegarde automatique pourra être récupérée au prochain lancement)`),
         { title: tr("Quitter TCG Texture Studio"), kind: "warning", okLabel: tr("Quitter"), cancelLabel: tr("Rester") },
@@ -1752,6 +1759,15 @@ export default function App() {
           onReloadLanguages={reloadLanguages}
           onOpenLanguagesFolder={() => languagesDir && revealItemInDir(languagesDir)}
           onExportLanguageTemplate={exportLanguageTemplate}
+          modPath={mod?.modDir ?? modPath}
+          onChangeMod={() => {
+            setDialog(null);
+            setSetupOpen(true);
+          }}
+          onCheckUpdates={() => (update ? setDialog("update") : checkUpdates(true))}
+          onWhatsNew={() => setDialog("whatsnew")}
+          onOpenBackups={() => setDialog("backups")}
+          notify={notify}
           onClose={() => setDialog(null)}
         />
       )}
