@@ -90,42 +90,68 @@ pub fn export(textures_dir: &Path, dest: &Path, rel_paths: &[String], manifest: 
     Ok(n)
 }
 
-fn open(zip_path: &Path) -> Result<zip::ZipArchive<fs::File>, String> {
-    let f = fs::File::open(zip_path).map_err(|e| format!("Impossible d'ouvrir le pack : {e}"))?;
-    zip::ZipArchive::new(f).map_err(|e| format!("Ce fichier n'est pas un .zip valide : {e}"))
-}
-
-pub fn inspect(zip_path: &Path, textures_dir: &Path) -> Result<PackInfo, String> {
-    let mut z = open(zip_path)?;
-    let mut manifest = None;
-    let mut preview = None;
-    let mut entries = vec![];
+/// Parcourt les fichiers d'une archive .zip ou .7z. `visit` reçoit le nom, la taille et le contenu.
+fn walk(path: &Path, mut visit: impl FnMut(&str, u64, &mut dyn Read) -> Result<(), String>) -> Result<(), String> {
+    let is_7z = path.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case("7z")).unwrap_or(false);
+    if is_7z {
+        let mut reader = sevenz_rust2::ArchiveReader::open(path, sevenz_rust2::Password::empty())
+            .map_err(|e| format!("Ce fichier n'est pas un .7z lisible : {e}"))?;
+        let mut failed = None;
+        reader
+            .for_each_entries(|entry, data| {
+                if entry.is_directory() {
+                    return Ok(true);
+                }
+                if let Err(e) = visit(entry.name(), entry.size(), data) {
+                    failed = Some(e);
+                    return Ok(false);
+                }
+                Ok(true)
+            })
+            .map_err(|e| format!("Lecture du .7z impossible : {e}"))?;
+        return failed.map_or(Ok(()), Err);
+    }
+    let f = fs::File::open(path).map_err(|e| format!("Impossible d'ouvrir le pack : {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| format!("Ce fichier n'est pas un .zip valide : {e}"))?;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
         if f.is_dir() {
             continue;
         }
         let name = f.name().to_string();
+        let size = f.size();
+        visit(&name, size, &mut f)?;
+    }
+    Ok(())
+}
+
+pub fn inspect(zip_path: &Path, textures_dir: &Path) -> Result<PackInfo, String> {
+    let mut manifest = None;
+    let mut preview = None;
+    let mut entries = vec![];
+    walk(zip_path, |name, size, f| {
+        let name = name.replace('\\', "/");
         let base = name.rsplit('/').next().unwrap_or(&name).to_lowercase();
         if base == "pack.json" && manifest.is_none() {
             let mut s = String::new();
             if f.read_to_string(&mut s).is_ok() {
                 manifest = serde_json::from_str(&s).ok();
             }
-            continue;
+            return Ok(());
         }
-        if base == "pack.png" && preview.is_none() && f.size() < 8_000_000 {
+        if base == "pack.png" && preview.is_none() && size < 8_000_000 {
             let mut b = vec![];
             if f.read_to_end(&mut b).is_ok() {
                 preview = Some(b64(&b));
             }
-            continue;
+            return Ok(());
         }
         if let Some(rel) = target_rel(&name) {
             let exists = textures_dir.join(&rel).is_file();
-            entries.push(PackEntry { zip_path: name, rel_path: rel, size: f.size(), exists });
+            entries.push(PackEntry { zip_path: name, rel_path: rel, size, exists });
         }
-    }
+        Ok(())
+    })?;
     entries.sort_by(|a, b| a.rel_path.to_lowercase().cmp(&b.rel_path.to_lowercase()));
     Ok(PackInfo { manifest, entries, preview })
 }
@@ -137,21 +163,16 @@ pub fn install(
     only: &[String],
     mut backup: impl FnMut(&Path) -> Result<(), String>,
 ) -> Result<Vec<String>, String> {
-    let mut z = open(zip_path)?;
     let mut written = vec![];
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        if f.is_dir() {
-            continue;
-        }
-        let name = f.name().to_string();
+    walk(zip_path, |name, _size, f| {
+        let name = name.replace('\\', "/");
         if !only.is_empty() && !only.contains(&name) {
-            continue;
+            return Ok(());
         }
-        let Some(rel) = target_rel(&name) else { continue };
+        let Some(rel) = target_rel(&name) else { return Ok(()) };
         let target: PathBuf = textures_dir.join(&rel);
         if !target.starts_with(textures_dir) {
-            continue;
+            return Ok(());
         }
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -163,7 +184,8 @@ pub fn install(
         f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
         fs::write(&target, bytes).map_err(|e| format!("Écriture impossible de {rel} : {e}"))?;
         written.push(rel);
-    }
+        Ok(())
+    })?;
     Ok(written)
 }
 

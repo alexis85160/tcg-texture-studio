@@ -259,3 +259,6 @@ export interface PruneResult {
 /** Nettoie les vieilles sauvegardes (`dryRun` : calcule seulement). */
 export const pruneBackups = (keep: number, maxDays: number, dryRun = false) =>
   invoke<PruneResult>("prune_backups", { keep, maxDays, dryRun });
+
+/** Copie l'archive d'un pack dans le dossier de l'appli et renvoie le chemin de la copie. */
+export const storePack = (path: string) => invoke<string>("store_pack", { path });

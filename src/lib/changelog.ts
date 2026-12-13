@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.22.0",
+    title: "Mises à jour automatiques et gestionnaire de packs",
+    items: [
+      "L'appli cherche les nouvelles versions au lancement et s'installe en un clic (Outils › Rechercher des mises à jour).",
+      "Packs .7z en plus des .zip (bouton ou glisser-déposer).",
+      "Packs installés : textures en commun signalées, ordre de priorité et bouton « Mettre en priorité ».",
+    ],
+  },
+  {
     version: "0.21.0",
     title: "Avancement du mod et ménage",
     items: [

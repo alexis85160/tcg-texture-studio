@@ -9,6 +9,8 @@ import {
   installPack,
   thumbnail,
   toggleTexture,
+  storePack,
+  deleteAppFile,
   type PackInfo,
   type PackManifest,
   type TextureEntry,
@@ -28,6 +30,8 @@ export interface InstalledPack {
   installed: number;
   /** Chemins relatifs à objects_textures, avec des `/`. */
   files: string[];
+  /** Copie de l'archive gardée par l'appli (pour réappliquer le pack en priorité). */
+  archive?: string;
 }
 const INSTALLED_KEY = "ttsu.installedPacks";
 export function installedPacks(): InstalledPack[] {
@@ -44,6 +48,19 @@ function saveInstalled(list: InstalledPack[]) {
 const relKey = (rel: string) => rel.replace(/\\/g, "/").replace(/\.off$/i, "").toLowerCase();
 
 /** État d'un pack d'après les fichiers présents dans le mod. */
+/** Textures partagées avec d'autres packs installés : nom du pack → nombre. */
+export function packConflicts(p: InstalledPack, all: InstalledPack[]) {
+  const mine = new Set(p.files.map(relKey));
+  const out: { name: string; count: number; above: boolean }[] = [];
+  const me = all.findIndex((o) => o.id === p.id);
+  all.forEach((o, i) => {
+    if (o.id === p.id) return;
+    const n = o.files.filter((f) => mine.has(relKey(f))).length;
+    if (n) out.push({ name: o.name, count: n, above: i < me });
+  });
+  return out;
+}
+
 export function packState(p: InstalledPack, textures: TextureEntry[]) {
   const byRel = new Map(textures.map((t) => [relKey(t.relPath), t]));
   const files = p.files.map((f) => byRel.get(relKey(f))).filter((t): t is TextureEntry => !!t);
@@ -131,6 +148,22 @@ export function PackDialog({
     saveInstalled(list);
     setInstalled(list);
   };
+  /** Réinstalle un pack par-dessus les autres : ses textures gagnent les conflits. */
+  const prioritize = async (p: InstalledPack) => {
+    if (!p.archive) return;
+    setBusy(true);
+    try {
+      const done = await installPack(p.archive, texturesDir, []);
+      updateInstalled([{ ...p, installed: Date.now(), files: done.map((f) => f.replace(/\\/g, "/")) }, ...installed.filter((x) => x.id !== p.id)]);
+      notify(`${p.name} passe en priorité : ${done.length} texture(s) réappliquées (les remplacées sont sauvegardées). F5 dans le jeu.`);
+      onInstalled();
+    } catch (e) {
+      notify(`Impossible : ${e}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const setPackEnabled = async (p: InstalledPack, enable: boolean) => {
     const { files } = packState(p, allTextures);
     setBusy(true);
@@ -216,7 +249,7 @@ export function PackDialog({
   const [chosen, setChosen] = useState<Set<string>>(new Set());
 
   const pickZip = async () => {
-    const p = await openDialog({ title: "Installer un pack", filters: [{ name: "Pack de textures", extensions: ["zip"] }] });
+    const p = await openDialog({ title: "Installer un pack", filters: [{ name: "Pack de textures", extensions: ["zip", "7z"] }] });
     if (typeof p === "string") loadZip(p);
   };
 
@@ -232,7 +265,7 @@ export function PackDialog({
       setZip(p);
       setInfo(i);
       setChosen(new Set(i.entries.map((e) => e.zipPath)));
-      if (!i.entries.length) notify("Ce .zip ne contient aucune texture PNG.", "warn");
+      if (!i.entries.length) notify("Cette archive ne contient aucune texture PNG.", "warn");
     } catch (e) {
       notify(String(e), "error");
     } finally {
@@ -247,8 +280,11 @@ export function PackDialog({
       const all = chosen.size === info.entries.length;
       const done = await installPack(zip, texturesDir, all ? [] : [...chosen]);
       const replaced = info.entries.filter((e) => e.exists && chosen.has(e.zipPath)).length;
-      const name = info.manifest?.name || zip.split(/[\\/]/).pop()!.replace(/^\d+_/, "").replace(/\.zip$/i, "");
+      const name = info.manifest?.name || zip.split(/[\\/]/).pop()!.replace(/^\d+_/, "").replace(/\.(zip|7z)$/i, "");
+      const old = installed.find((p) => p.name === name);
+      if (old?.archive) deleteAppFile(old.archive).catch(() => {});
       const others = installed.filter((p) => p.name !== name);
+      const archive = await storePack(zip).catch(() => undefined);
       updateInstalled([
         {
           id: String(Date.now()),
@@ -257,6 +293,7 @@ export function PackDialog({
           version: info.manifest?.version,
           installed: Date.now(),
           files: done.map((f) => f.replace(/\\/g, "/")),
+          archive,
         },
         ...others,
       ]);
@@ -347,9 +384,9 @@ export function PackDialog({
           {!info && (
             <button className="pack-drop" onClick={pickZip} disabled={busy}>
               <PackageOpen size={40} />
-              <strong>{busy ? "Lecture du pack…" : "Choisir un pack .zip"}</strong>
+              <strong>{busy ? "Lecture du pack…" : "Choisir un pack .zip ou .7z"}</strong>
               <span className="muted small">
-                Pack créé avec TCG Texture Studio, ou n'importe quel .zip de PNG (dossier objects_textures ou PNG à la racine).
+                Pack créé avec TCG Texture Studio, ou n'importe quel .zip ou .7z de PNG (dossier objects_textures ou PNG à la racine).
               </span>
             </button>
           )}
@@ -426,8 +463,9 @@ export function PackDialog({
             <code>.png.off</code>) : le jeu reprend les originaux, et tu peux le réactiver quand tu veux.
           </p>
           <div className="pack-list installed-packs">
-            {installed.map((p) => {
+            {installed.map((p, i) => {
               const st = packState(p, allTextures);
+              const conflicts = packConflicts(p, installed);
               const state = !st.files.length ? "missing" : st.off === 0 ? "on" : st.on === 0 ? "off" : "partial";
               return (
                 <div key={p.id} className={`pack-row installed ${state}`}>
@@ -442,7 +480,21 @@ export function PackDialog({
                       {st.on} active(s){st.off ? `, ${st.off} désactivée(s)` : ""}
                       {st.missing ? `, ${st.missing} absente(s) du mod` : ""}
                     </span>
+                    {conflicts.length > 0 && (
+                      <span className="small pack-conflict">
+                        ⚠ En commun avec {conflicts.map((c) => `${c.name} (${c.count})`).join(", ")}
+                        {conflicts.some((c) => c.above)
+                          ? ` · ${conflicts.filter((c) => c.above).map((c) => c.name).join(", ")} l'emporte`
+                          : " · ce pack l'emporte"}
+                      </span>
+                    )}
+                    <span className="muted tiny">Priorité {i + 1}</span>
                   </span>
+                  {p.archive && conflicts.some((c) => c.above) && (
+                    <button disabled={busy} onClick={() => prioritize(p)} title="Réinstaller ce pack par-dessus les autres : ses versions des textures en commun gagnent.">
+                      Mettre en priorité
+                    </button>
+                  )}
                   {state !== "on" && st.files.length > 0 && (
                     <button disabled={busy} onClick={() => setPackEnabled(p, true)}>
                       Activer
@@ -456,7 +508,10 @@ export function PackDialog({
                   <button
                     className="icon"
                     title="Oublier ce pack (les fichiers restent dans le mod)"
-                    onClick={() => updateInstalled(installed.filter((x) => x.id !== p.id))}
+                    onClick={() => {
+                      if (p.archive) deleteAppFile(p.archive).catch(() => {});
+                      updateInstalled(installed.filter((x) => x.id !== p.id));
+                    }}
                   >
                     <X size={14} />
                   </button>

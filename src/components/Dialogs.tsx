@@ -409,6 +409,10 @@ export function SettingsDialog({
         </label>
       </div>
       <label className="check">
+        <input type="checkbox" checked={value.autoUpdate !== false} onChange={(e) => set({ autoUpdate: e.target.checked })} /> Chercher
+        les mises à jour au lancement
+      </label>
+      <label className="check">
         <input type="checkbox" checked={!!value.autoReloadGame} onChange={(e) => set({ autoReloadGame: e.target.checked })} />{" "}
         Recharger dans le jeu après chaque Ctrl+S (expérimental : le jeu passe un instant au premier plan)
       </label>

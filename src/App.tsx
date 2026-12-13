@@ -65,6 +65,8 @@ import { FacesPanel } from "./components/FacesPanel";
 import { AiDialog, type AiTool } from "./components/AiDialog";
 import { EffectsDialog } from "./components/EffectsDialog";
 import { WhatsNewDialog } from "./components/WhatsNew";
+import { findUpdate, UpdateDialog } from "./components/Updater";
+import type { Update } from "@tauri-apps/plugin-updater";
 import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import {
   activeTheme,
@@ -132,7 +134,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -229,6 +231,8 @@ export default function App() {
   const [dropZip, setDropZip] = useState<string | null>(null);
   /** Version utilisée avant la mise à jour (pour « Quoi de neuf »). */
   const [newsSince, setNewsSince] = useState<string | null>(null);
+  const [update, setUpdate] = useState<Update | null>(null);
+
   /** Texture dont on regarde les versions précédentes (sinon : toutes les sauvegardes). */
   const [historyFor, setHistoryFor] = useState<TextureEntry | null>(null);
   const [aiTool, setAiTool] = useState<AiTool>("generate");
@@ -258,6 +262,23 @@ export default function App() {
     setToasts((t) => [...t, { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "ok" ? 3500 : 8000);
   }, []);
+
+  /** Cherche une nouvelle version. `manual` : on dit aussi quand tout est à jour ou en cas d'erreur. */
+  const checkUpdates = useCallback(
+    async (manual = false) => {
+      try {
+        const u = await findUpdate();
+        if (u) {
+          setUpdate(u);
+          setDialog((d) => (d === null || manual ? "update" : d));
+          if (!manual) notify(`Version ${u.version} disponible. Outils › Mise à jour pour l'installer.`);
+        } else if (manual) notify(`Tu as la dernière version (${__APP_VERSION__}).`);
+      } catch (e) {
+        if (manual) notify(`Vérification impossible : ${e}`, "error");
+      }
+    },
+    [notify],
+  );
 
   /** Lit les thèmes perso (fichiers JSON) depuis le dossier de l'appli. */
   const reloadThemes = useCallback(async () => {
@@ -386,6 +407,7 @@ export default function App() {
       const showNews = !!prevVersion && prevVersion !== __APP_VERSION__;
       if (settings.seenVersion !== __APP_VERSION__) setSettings({ ...settings, seenVersion: __APP_VERSION__ });
       setNewsSince(prevVersion ?? null);
+      if (settings.autoUpdate !== false) setTimeout(() => checkUpdates(false), 4000);
       setBootStatus("Prêt");
       const minimum = settings.splash ? 1400 : 0;
       setTimeout(() => {
@@ -968,7 +990,11 @@ export default function App() {
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
       const files = [...e.dataTransfer.files];
-      const zip = files.find((f) => f.name.toLowerCase().endsWith(".zip"));
+      const zip = files.find((f) => /\.(zip|7z)$/i.test(f.name));
+      if (!zip && files.some((f) => /\.rar$/i.test(f.name))) {
+        notify("Les .rar ne sont pas gérés : ouvre-le avec 7-Zip ou WinRAR et refais un .zip ou un .7z.", "warn");
+        return;
+      }
       if (zip) {
         if (!mod) {
           notify("Choisis d'abord le dossier du mod, puis glisse à nouveau le pack.", "warn");
@@ -1399,6 +1425,10 @@ export default function App() {
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
         { label: "Quoi de neuf…", onClick: () => setDialog("whatsnew") },
+        {
+          label: update ? `Installer la version ${update.version}…` : "Rechercher des mises à jour…",
+          onClick: () => (update ? setDialog("update") : checkUpdates(true)),
+        },
       ],
     },
   ];
@@ -1719,6 +1749,7 @@ export default function App() {
       {dialog === "generator" && (
         <GeneratorDialog doc={doc} uv={uvLayout} onCreate={createGenerated} onClose={() => setDialog(null)} />
       )}
+      {dialog === "update" && update && <UpdateDialog update={update} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === "whatsnew" && <WhatsNewDialog since={newsSince ?? undefined} onClose={() => setDialog(null)} />}
       {dialog === "effects" && doc && <EffectsDialog doc={doc} initial={fxInitial} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === "ai" && (

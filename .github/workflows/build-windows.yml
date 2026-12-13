@@ -29,8 +29,65 @@ jobs:
 
       - run: npm ci
 
+      # Avec la clé de signature (secret TAURI_SIGNING_PRIVATE_KEY), le build produit aussi
+      # les fichiers de mise à jour automatique (.sig). Sans elle, build normal.
       - name: Compiler l'installateur
-        run: npm run tauri build
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            npm run tauri build -- --config "$PWD/src-tauri/tauri.updater.conf.json"
+          } else {
+            Write-Host "Pas de clé de signature : build sans mise à jour automatique."
+            npm run tauri build
+          }
+
+      # Sur main, chaque nouvelle version (numéro de package.json) devient une release GitHub
+      # avec latest.json : c'est ce que l'appli lit pour se mettre à jour toute seule.
+      - name: Préparer la release de mise à jour
+        id: rel
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $sig = "$($exe.FullName).sig"
+          if (-not (Test-Path $sig)) { Write-Host "Pas de signature : pas de release."; "ok=false" >> $env:GITHUB_OUTPUT; exit 0 }
+          $asset = $exe.Name -replace ' ', '.'
+          Copy-Item $exe.FullName "src-tauri/target/release/bundle/nsis/$asset" -ErrorAction SilentlyContinue
+          $notes = "Voir « Quoi de neuf » dans l'appli (menu Outils)."
+          $json = [ordered]@{
+            version = $version
+            notes = $notes
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = (Get-Content $sig -Raw).Trim()
+                url = "https://github.com/${{ github.repository }}/releases/download/v$version/$asset"
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path latest.json -Value $json -Encoding utf8NoBOM
+          "ok=true" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "asset=src-tauri/target/release/bundle/nsis/$asset" >> $env:GITHUB_OUTPUT
+
+      - name: Publier la release de mise à jour
+        if: steps.rel.outputs.ok == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.rel.outputs.version }}
+          name: TCG Texture Studio ${{ steps.rel.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: |
+            ${{ steps.rel.outputs.asset }}
+            src-tauri/target/release/bundle/nsis/*.sig
+            src-tauri/target/release/bundle/msi/*.msi
+            latest.json
 
       - name: Publier l'installateur comme artefact
         uses: actions/upload-artifact@v4

@@ -789,6 +789,17 @@ fn toggle_texture(textures_dir: String, path: String, enable: bool) -> Result<St
     Ok(to_string(&target))
 }
 
+/// Garde une copie de l'archive d'un pack installé (pour le réappliquer en priorité plus tard).
+#[tauri::command]
+fn store_pack(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    let src = PathBuf::from(&path);
+    let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "pack.zip".into());
+    let dir = app_dir(&app, "packs")?;
+    let out = dir.join(format!("{}_{name}", now_ms()));
+    fs::copy(&src, &out).map_err(|e| format!("Copie du pack impossible : {e}"))?;
+    Ok(to_string(&out))
+}
+
 #[tauri::command]
 fn game_running() -> bool {
     game::running()
@@ -942,6 +953,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             detect_game,
             resolve_mod,
@@ -980,7 +993,8 @@ pub fn run() {
             game_running,
             reload_game,
             save_temp,
-            prune_backups
+            prune_backups,
+            store_pack
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

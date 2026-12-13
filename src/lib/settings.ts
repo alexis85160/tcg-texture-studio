@@ -193,6 +193,8 @@ export interface Settings {
   backupMaxDays?: number;
   /** Dernière version de l'appli vue (pour « Quoi de neuf »). */
   seenVersion?: string;
+  /** Chercher une nouvelle version au lancement (par défaut : oui). */
+  autoUpdate?: boolean;
   /** Version du format des préférences (migrations). */
   v?: number;
 }

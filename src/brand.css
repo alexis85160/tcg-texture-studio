@@ -2738,3 +2738,17 @@ button:has(> svg) {
   gap: 3px;
   font-size: 13px;
 }
+.update-notes {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--input);
+}
+.pack-conflict {
+  color: #ffb547;
+}

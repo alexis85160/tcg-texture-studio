@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.21.0.
+Mise à jour : 13 décembre 2026, version 0.22.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -16,7 +16,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 6 | IA | ✅ terminée (en ligne, Stability AI avec ta clé) |
 | 7 | Effets en 1 clic | ✅ terminée |
 | 8 | Live sync | ✅ terminée (rechargement en jeu par envoi de F5) |
-| 9 | Gestionnaire de mods | 🔨 commencée |
+| 9 | Gestionnaire de mods | ✅ terminée (sauf les .rar) |
 | 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
 | 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
 | 12 | Plugins | ⏳ pas commencée |
@@ -108,7 +108,7 @@ Tout est calculé sur le PC, sans service en ligne. Galerie avec aperçu, régla
 
 Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli passe le jeu au premier plan, lui envoie la touche de rechargement (F5, réglable) puis revient. Un petit plugin BepInEx compagnon reste possible plus tard pour éviter le changement de fenêtre.
 
-## Phase 9 : gestionnaire de mods 🔨
+## Phase 9 : gestionnaire de mods ✅
 
 | Élément | État |
 | --- | --- |
@@ -117,10 +117,11 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Détection des doublons | ✅ (0.11) |
 | Vérification du mod et corrections automatiques | ✅ (0.11, 0.12) |
 | Glisser-déposer d'un pack dans la fenêtre | ✅ (0.19) |
-| Formats rar et 7z | ⏳ |
+| Format 7z | ✅ (0.22) |
+| Format rar | ⏳ pas de lecteur rar libre et fiable : l'appli demande de le convertir |
 | Activation ON / OFF d'une texture (clic droit ou en lot, fichier `.png.off`) | ✅ (0.19) |
 | Liste des packs installés et activation ON / OFF d'un pack entier | ✅ (0.20) |
-| Priorité entre packs, gestion des conflits | ⏳ |
+| Priorité entre packs, textures en commun signalées, « Mettre en priorité » | ✅ (0.22) |
 
 ## Phase 10 : marketplace ⚠️ pas commencée
 
@@ -205,6 +206,7 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 
 Ajouts qui n'étaient pas prévus au départ :
 
+- Mise à jour automatique de l'appli (vérification au lancement, installation en un clic, versions publiées par le build) (0.22).
 - Avancement du mod dans l'onglet Jeu (à faire / déjà moddées), nettoyage automatique des sauvegardes, fenêtre « Quoi de neuf » (0.21).
 - Versions précédentes d'une texture avec comparaison avant / après, pastille « jeu ouvert », relecture automatique d'une texture modifiée par un autre logiciel (0.20).
 - Barre de titre intégrée (sans la barre blanche de Windows) et gestionnaire de textures à onglets Mod / Jeu, favoris, menu clic droit (0.8).
