@@ -1,5 +1,6 @@
 import { Box, CornerDownLeft, Gamepad2, Image as ImageIcon, Search, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useExitAnimation } from "../lib/motion";
 import { listGameTextures, type GameTexture, type TextureEntry } from "../lib/api";
 import type { Menu, MenuItem } from "./MenuBar";
 
@@ -179,9 +180,11 @@ export default function CommandPalette({
     ev.preventDefault();
     ev.stopPropagation();
   };
+  const exitRef = useRef<HTMLDivElement>(null);
+  useExitAnimation(exitRef, 160);
 
   return (
-    <div className="pal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={exitRef} className="pal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="pal" onKeyDown={onKey}>
         <div className="pal-input">
           <Search size={16} />

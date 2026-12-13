@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.30.0.
+Mise à jour : 13 décembre 2026, version 1.0.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -23,6 +23,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 13 | Scripting | ✅ terminée |
 | 14 | Performances | ✅ (0.27) |
 | 15 | Fonctionnalités « Ultimate » | ✅ terminée (sauf cloud : serveur nécessaire ; VR et FBX mis de côté) |
+| 1.0 | Version finale : finitions, animations, aide | ✅ (1.0.0) |
 
 ## Phase 1 : fondation ✅
 
@@ -220,3 +221,16 @@ Ajouts qui n'étaient pas prévus au départ :
 - Coup d'œil sur l'original (touche ²), reprise de la dernière session (0.13).
 - Édition face par face (panneau Faces, double-clic sur le modèle 3D) et aides pour comprendre la texture : sens de chaque face, miroir, netteté, zone utilisée, damier de test, noms des faces en 3D (0.16).
 - Pastilles de problèmes dans le panneau Textures (0.12).
+
+## Version 1.0 : finitions ✅
+
+| Élément | État |
+| --- | --- |
+| Animations d'interface à 4 niveaux (aucune, réduites, normales, maximales) | ✅ |
+| Sorties animées des fenêtres, menus, notifications ; entrées en cascade | ✅ |
+| Ondes au clic, reflets et cartes inclinées sous la souris, transitions de thème en cercle | ✅ |
+| Arrivée animée après l'écran de démarrage, petite fête à l'enregistrement | ✅ |
+| Centre de notifications (historique de la session) | ✅ |
+| Menu Aide : visite guidée, raccourcis (F1), guide de l'API, signaler un bug, à propos | ✅ |
+| Écran de secours en cas de plantage, journal des erreurs pour les rapports | ✅ |
+| Barre du haut adaptée aux écrans de 1280 à 1440 px | ✅ |

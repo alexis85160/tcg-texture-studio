@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useExitAnimation } from "../lib/motion";
 import {
   ArrowDownAZ,
   Box,
@@ -227,11 +228,13 @@ export function ContextMenu({ ctx, onClose }: { ctx: Ctx; onClose: () => void })
       window.removeEventListener("keydown", key);
     };
   }, [onClose]);
+  const exitRef = useRef<HTMLDivElement>(null);
+  useExitAnimation(exitRef, 140);
   const items = ctx.items.filter((i) => !i.hidden);
   const x = Math.min(ctx.x, window.innerWidth - 250);
   const y = Math.min(ctx.y, window.innerHeight - items.length * 32 - 16);
   return (
-    <div className="ctx-menu" style={{ left: x, top: y }} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={exitRef} className="ctx-menu" style={{ left: x, top: y }} onPointerDown={(e) => e.stopPropagation()}>
       {items.map((i) => (
         <button
           key={i.label}

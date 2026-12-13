@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
+import { useExitAnimation } from "../lib/motion";
 
 export type MenuItem =
   | { label: string; shortcut?: string; onClick: () => void; disabled?: boolean; checked?: boolean }
@@ -9,6 +10,16 @@ export type MenuItem =
 export interface Menu {
   label: string;
   items: MenuItem[];
+}
+
+function MenuPop({ items, close }: { items: MenuItem[]; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref, 160);
+  return (
+    <div ref={ref} className="menu-pop">
+      <Items items={items} close={close} />
+    </div>
+  );
 }
 
 function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
@@ -76,11 +87,7 @@ export default function MenuBar({ menus }: { menus: Menu[] }) {
           >
             {m.label}
           </button>
-          {open === i && (
-            <div className="menu-pop">
-              <Items items={m.items} close={() => setOpen(null)} />
-            </div>
-          )}
+          {open === i && <MenuPop items={m.items} close={() => setOpen(null)} />}
         </div>
       ))}
     </div>

@@ -181,6 +181,10 @@ export interface Settings {
   splash: boolean;
   /** Animations de l'interface. */
   animations: boolean;
+  /** Visite guidée déjà proposée (1.0). */
+  tourDone?: boolean;
+  /** Niveau d'animation (1.0) : off, reduced, normal, max. */
+  motion?: "off" | "reduced" | "normal" | "max";
   /** Rouvrir la dernière texture ou le dernier projet au lancement. */
   restoreSession?: boolean;
   /** Après Ctrl+S dans le mod, envoyer la touche de rechargement au jeu. */
@@ -247,6 +251,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backups: true,
   splash: true,
   animations: true,
+  motion: "max",
   v: 2,
 };
 
@@ -340,7 +345,7 @@ export function applyTheme(s: Settings, preview?: Theme) {
   const cs = s.checkerSize ?? 16;
   root.style.setProperty("--checker-size", `${cs}px`);
   root.style.setProperty("--checker-half", `${cs / 2}px`);
-  root.dataset.motion = s.animations === false ? "off" : "on";
+  root.dataset.motion = s.animations === false ? "off" : (s.motion ?? "max");
   root.style.setProperty("--radius", `${theme.radius ?? 6}px`);
   root.style.setProperty("--font", theme.font ? `"${theme.font}", "Segoe UI", system-ui, sans-serif` : `"Segoe UI", system-ui, sans-serif`);
   root.style.setProperty("--font-size", `${theme.fontSize ?? 13}px`);

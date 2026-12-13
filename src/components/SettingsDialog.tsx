@@ -32,6 +32,7 @@ import type { ShortcutItem } from "../lib/shortcuts";
 import { applyProfile, currentProfile, deleteProfile, loadProfiles, profileFromJson, profileToJson, saveProfile, type Profile } from "../lib/profiles";
 import { benchmark, ENGINE_LABEL, WORKER_COUNT, type Engine } from "../lib/compute";
 import { gpuInfo, type GpuInfo } from "../lib/gpu";
+import { MOTION_LEVELS } from "../lib/motion";
 import { ACCENTS, DEFAULT_SETTINGS, settingsFromJson, settingsToJson, THEMES, type Settings, type Theme } from "../lib/settings";
 
 declare const __APP_VERSION__: string;
@@ -98,6 +99,8 @@ function ThemeGrid({ themes, value, accent, onPick }: { themes: Theme[]; value: 
     </div>
   );
 }
+
+const motionOf = (s: Settings) => (s.animations === false ? "off" : (s.motion ?? "max"));
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -365,8 +368,14 @@ export function SettingsDialog({
         {
           label: "Animations de l'interface",
           render: () => (
-            <Line label="Animations de l'interface" hint="Coupe-les si l'appli te semble lente ou pour moins de mouvement.">
-              <Toggle checked={value.animations !== false} onChange={(v) => set({ animations: v })} />
+            <Line label="Animations de l'interface" hint={MOTION_LEVELS.find((m) => m.id === motionOf(value))?.hint}>
+              <div className="seg motion-seg">
+                {MOTION_LEVELS.map((m) => (
+                  <button key={m.id} className={motionOf(value) === m.id ? "chip on" : "chip"} onClick={() => set({ motion: m.id, animations: m.id !== "off" })}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </Line>
           ),
         },

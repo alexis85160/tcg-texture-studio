@@ -8,6 +8,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.0",
+    title: "Version 1.0 : animations au maximum, visite guidée et notifications",
+    items: [
+      "Nouvelles animations partout : fenêtres et menus qui entrent et sortent en douceur, listes en cascade, ondes au clic, thème qui se dévoile en cercle, petite fête à l'enregistrement.",
+      "Paramètres › Interface : choisis le niveau d'animation (aucune, réduites, normales, maximales). En maximales, les cartes s'inclinent et brillent sous la souris.",
+      "Centre de notifications (la cloche) : retrouve tous les messages de la session.",
+      "Nouveau menu Aide : visite guidée, raccourcis (F1), signaler un bug, à propos.",
+      "Plus solide : un écran de secours remplace l'écran blanc en cas de plantage, et la barre du haut s'adapte aux écrans plus petits.",
+    ],
+  },
+  {
     version: "0.30.0",
     title: "Pinceaux procéduraux, éditeur nodal et API locale",
     items: [

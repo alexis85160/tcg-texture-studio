@@ -3,7 +3,19 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.30.0)
+## Ce que fait la version actuelle (1.0.0)
+
+**Version 1.0 : finitions, animations et aide**
+
+- **Animations poussées au maximum**, réglables sur 4 niveaux (Paramètres › Interface) : fenêtres
+  et menus qui entrent et sortent en douceur, listes en cascade, ondes au clic, thème clair / sombre
+  qui se dévoile en cercle, cartes qui s'inclinent et brillent sous la souris, petite fête quand
+  tu enregistres. « Aucune » coupe tout.
+- **Centre de notifications** (la cloche) : tous les messages de la session.
+- **Menu Aide** : visite guidée au premier lancement (relançable), raccourcis (F1), guide de l'API,
+  **signaler un bug** (page GitHub préremplie, chemins masqués), à propos.
+- **Plus solide** : écran de secours au lieu d'un écran blanc en cas de plantage, barre du haut qui
+  tient sur les écrans de 1280 px.
 
 **Pinceaux procéduraux, éditeur nodal et API locale (0.30, phase 15)**
 

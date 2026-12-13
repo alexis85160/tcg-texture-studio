@@ -1,7 +1,8 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { tr } from "../lib/i18n";
 import { FileText, Trash2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useExitAnimation } from "../lib/motion";
 import { detectGame, isDesktop } from "../lib/api";
 import { fileUrl, listBackups, pruneBackups, restoreBackup, deleteAppFile, type BackupEntry, type FileEntry } from "../lib/api";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -12,8 +13,10 @@ export function Modal({ title, children, onClose, wide }: { title: string; child
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const ref = useRef<HTMLDivElement>(null);
+  useExitAnimation(ref, 220);
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div ref={ref} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={wide ? "modal wide" : "modal"}>
         <h2>{title}</h2>
         {children}

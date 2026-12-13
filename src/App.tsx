@@ -8,7 +8,7 @@ import { type Language, mergeLanguages, parseLanguage, setLanguage, systemLangua
 import { Moon, Redo2, RefreshCw, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import CanvasView, { type Guides } from "./components/CanvasView";
 import type { UvLayout } from "./lib/scene3d";
@@ -27,6 +27,11 @@ import LayersPanel from "./components/LayersPanel";
 import MenuBar, { type Menu } from "./components/MenuBar";
 import Splash from "./components/Splash";
 import WindowControls from "./components/WindowControls";
+import { celebrate, motionAtLeast, viewTransition } from "./lib/motion";
+import Tour from "./components/Tour";
+import { AboutDialog, BugReportDialog } from "./components/HelpDialogs";
+import { logError, REPO_URL } from "./lib/diagnostics";
+import { NotifCenter, ToastItem, type Toast } from "./components/Notifications";
 import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
@@ -146,13 +151,8 @@ const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   stampScale: 100,
 };
 
-interface Toast {
-  id: number;
-  text: string;
-  kind: "ok" | "error" | "warn";
-}
 
-type DialogName = null | "nodes" | "pbr" | "optimize" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
+type DialogName = null | "bug" | "about" | "nodes" | "pbr" | "optimize" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -195,6 +195,8 @@ export default function App() {
   // ---------- démarrage ----------
   const [booting, setBooting] = useState(true);
   const [splashLeaving, setSplashLeaving] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const [tourOn, setTourOn] = useState(false);
   const [bootStatus, setBootStatus] = useState("Démarrage…");
 
   // ---------- mod ----------
@@ -282,6 +284,8 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [browserTab, setBrowserTab] = useState<BrowserTab>("mod");
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [notifs, setNotifs] = useState<Toast[]>([]);
+  const [notifSeen, setNotifSeen] = useState(0);
   const [autosaves, setAutosaves] = useState<FileEntry[]>([]);
   const [autosaveDir, setAutosaveDir] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(recentProjects);
@@ -292,9 +296,13 @@ export default function App() {
 
   const notify = useCallback((text: string, kind: Toast["kind"] = "ok") => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text, kind }]);
     const base = (settingsRef.current.toastSeconds ?? 3.5) * 1000;
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "ok" ? base : Math.max(base * 2, 6000));
+    const ms = kind === "ok" ? base : Math.max(base * 2, 6000);
+    const toast: Toast = { id, text, kind, ms, at: Date.now() };
+    setToasts((t) => [...t.slice(-4), toast]);
+    setNotifs((n) => [...n.slice(-59), toast]);
+    if (kind === "error") logError(text);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
 
   /** Cherche une nouvelle version. `manual` : on dit aussi quand tout est à jour ou en cas d'erreur. */
@@ -489,6 +497,8 @@ export default function App() {
       const minimum = settings.splash ? 1400 : 0;
       setTimeout(() => {
         setSplashLeaving(true);
+        setEntering(true);
+        setTimeout(() => setEntering(false), 1800);
         setTimeout(() => {
           setBooting(false);
           if (!ok) setSetupOpen(true);
@@ -1129,7 +1139,13 @@ export default function App() {
       if (!doc) return;
       try {
         ownWrite.current = path;
+        const first = !doc.filePath;
         const backup = await writeTexture(path, await doc.toPng(), settings.backups);
+        // 1.0 : petite fête au premier enregistrement (et à chaque fois en animations maximales).
+        const btn = document.querySelector(".quick button.primary")?.getBoundingClientRect();
+        if (first || motionAtLeast("max")) celebrate(btn ? btn.left + btn.width / 2 : undefined, btn ? btn.bottom : undefined, first ? 1 : 0.45);
+        document.querySelector(".quick button.primary")?.classList.add("saved-flash");
+        setTimeout(() => document.querySelector(".quick button.primary")?.classList.remove("saved-flash"), 900);
         if (doc.projectPath) await writeProject(doc, doc.projectPath);
         doc.markSaved(path);
         dropAutosave(doc);
@@ -1374,9 +1390,16 @@ export default function App() {
 
   // ---------- thème ----------
 
+  const lastPointer = useRef<{ x: number; y: number } | undefined>(undefined);
+  useEffect(() => {
+    const f = (e: PointerEvent) => (lastPointer.current = { x: e.clientX, y: e.clientY });
+    window.addEventListener("pointerdown", f, true);
+    return () => window.removeEventListener("pointerdown", f, true);
+  }, []);
   const toggleLightDark = useCallback(() => {
     const dark = activeTheme(settings).base === "dark";
-    setSettings({ ...settings, themeMode: "fixed", theme: dark ? "studio-light" : "studio" });
+    // 1.0 : le nouveau thème se dévoile en cercle depuis le bouton cliqué.
+    viewTransition(() => setSettings({ ...settings, themeMode: "fixed", theme: dark ? "studio-light" : "studio" }), lastPointer.current, "reveal");
   }, [settings, setSettings]);
 
   // ---------- raccourcis clavier ----------
@@ -1404,12 +1427,26 @@ export default function App() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [modalOpen]);
+  // 1.0 : visite guidée proposée une fois, quand plus rien n'est ouvert après le démarrage.
+  useEffect(() => {
+    if (booting || settings.tourDone || dialog !== null || setupOpen || paletteOpen || tourOn) return;
+    const t = setTimeout(() => {
+      setSettings({ ...settingsRef.current, tourDone: true });
+      setTourOn(true);
+    }, 1800);
+    return () => clearTimeout(t);
+  }, [booting, settings.tourDone, dialog, setupOpen, paletteOpen, tourOn, setSettings]);
+
   // Ctrl+K : palette de commandes, même depuis un champ de texte.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && dialog === null && !setupOpen && !booting) {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (e.key === "F1" && !e.ctrlKey && !e.altKey && dialog === null && !setupOpen && !booting) {
+        e.preventDefault();
+        sessionStorage.setItem("ttsu.settingsTab", "shortcuts");
+        setDialog("settings");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1807,11 +1844,30 @@ export default function App() {
         { label: "Remplacement automatique…", onClick: () => (mod ? setDialog("autoReplace") : setSetupOpen(true)) },
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
+      ],
+    },
+    {
+      label: "Aide",
+      items: [
+        { label: "Visite guidée", onClick: () => setTourOn(true) },
+        {
+          label: "Raccourcis clavier…",
+          shortcut: "F1",
+          onClick: () => {
+            sessionStorage.setItem("ttsu.settingsTab", "shortcuts");
+            setDialog("settings");
+          },
+        },
+        { label: "Guide de l'API locale", onClick: () => openUrl(`${REPO_URL}/blob/main/docs/API.md`) },
+        { separator: true },
         { label: "Quoi de neuf…", onClick: () => setDialog("whatsnew") },
         {
           label: update ? `Installer la version ${update.version}…` : "Rechercher des mises à jour…",
           onClick: () => (update ? setDialog("update") : checkUpdates(true)),
         },
+        { separator: true },
+        { label: "Signaler un bug…", onClick: () => setDialog("bug") },
+        { label: "À propos…", onClick: () => setDialog("about") },
       ],
     },
   ];
@@ -1832,7 +1888,7 @@ export default function App() {
   const isDark = activeTheme(settings).base === "dark";
 
   return (
-    <div className="app">
+    <div className={entering ? "app entering" : "app"}>
       <header className="topbar titlebar" data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region title={`TCG Texture Studio Ultimate v${__APP_VERSION__}`}>
           <img className="logo" src={logoUrl} alt="" draggable={false} data-tauri-drag-region />
@@ -1859,14 +1915,23 @@ export default function App() {
               <SplitSquareHorizontal size={16} />
             </button>
           )}
+          <NotifCenter
+            items={notifs}
+            unread={Math.max(0, notifs.length - notifSeen)}
+            onOpen={() => setNotifSeen(notifs.length)}
+            onClear={() => {
+              setNotifs([]);
+              setNotifSeen(0);
+            }}
+          />
           <button onClick={() => reloadInGame()} title={`Recharger les textures dans le jeu (Ctrl+Maj+R, envoie ${settings.gameReloadKey || "F5"} au jeu)`}><RefreshCw size={16} /></button>
           <button disabled={!mod} onClick={() => setDialog("check")} title="Vérifier le mod (Ctrl+Maj+V)"><ShieldCheck size={16} /></button>
-          <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
-          <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
+          <button className="opt-narrow" disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
+          <button className="opt-narrow" disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
           <button onClick={toggleLightDark} title="Basculer clair / sombre (Ctrl+Maj+L)">{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
           <button onClick={() => setDialog("settings")} title="Paramètres (Ctrl+,)"><SettingsIcon size={16} /></button>
-          <button className="primary" disabled={!doc} onClick={save} title="Ctrl+S">
-            <Save size={15} /> Enregistrer dans le mod
+          <button className="primary" disabled={!doc} onClick={save} title="Enregistrer dans le mod (Ctrl+S)">
+            <Save size={15} /> <span className="save-label">Enregistrer dans le mod</span>
           </button>
         </div>
         <WindowControls />
@@ -1924,7 +1989,7 @@ export default function App() {
                 {doc.filePath && <span className="muted small"> · texture : {doc.filePath}</span>}
                 <span className="view-switch">
                   {(["2d", "3d", "split"] as ViewMode[]).map((m) => (
-                    <button key={m} className={view.mode === m ? "active-btn" : ""} onClick={() => setView({ mode: m })}>
+                    <button key={m} className={view.mode === m ? "active-btn" : ""} onClick={() => viewTransition(() => setView({ mode: m }))}>
                       {m === "2d" ? "2D" : m === "3d" ? "3D" : "2D + 3D"}
                     </button>
                   ))}
@@ -2295,6 +2360,19 @@ export default function App() {
         />
       )}
 
+      {dialog === "bug" && <BugReportDialog onClose={() => setDialog(null)} />}
+      {dialog === "about" && (
+        <AboutDialog
+          onClose={() => setDialog(null)}
+          onWhatsNew={() => setDialog("whatsnew")}
+          onTour={() => {
+            setDialog(null);
+            setTourOn(true);
+          }}
+        />
+      )}
+      {tourOn && <Tour onClose={() => setTourOn(false)} />}
+
       {paletteOpen && (
         <CommandPalette
           menus={withShortcuts(menus, settings.shortcuts)}
@@ -2309,9 +2387,7 @@ export default function App() {
 
       <div className="toasts">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
-            {t.text}
-          </div>
+          <ToastItem key={t.id} t={t} onDismiss={() => setToasts((l) => l.filter((x) => x.id !== t.id))} />
         ))}
       </div>
     </div>
