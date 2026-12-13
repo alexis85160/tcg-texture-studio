@@ -56,7 +56,7 @@ export function PluginManagerDialog({
               {p.status === "ready" && (
                 <div className="plugin-actions" data-no-i18n>
                   {p.actions.map((a) => (
-                    <span key={a.key} className={`chip-mini ${a.kind}`}>
+                    <span key={a.key} className={`chip-mini ${a.kind}`} data-i18n-ok>
                       {a.label}
                     </span>
                   ))}
@@ -126,7 +126,7 @@ export function PluginFilterDialog({
   action: PluginAction;
   /** Pixels du calque actif. */
   source: ImageData;
-  onApply: (result: ImageData) => void;
+  onApply: (result: ImageData, params: Record<string, unknown>) => void;
   onClose: () => void;
 }) {
   const [params, setParams] = useState<Record<string, unknown>>(() => defaultParams(action.params));
@@ -181,7 +181,7 @@ export function PluginFilterDialog({
   const apply = async () => {
     setBusy(true);
     try {
-      onApply(await host.runFilter(action, source, params));
+      onApply(await host.runFilter(action, source, params), params);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -205,11 +205,11 @@ export function PluginFilterDialog({
           {p.type === "checkbox" ? (
             <>
               <input type="checkbox" checked={!!params[p.id]} onChange={(e) => setParams({ ...params, [p.id]: e.target.checked })} />{" "}
-              <span data-no-i18n>{p.label}</span>
+              <span>{p.label}</span>
             </>
           ) : (
             <>
-              <span data-no-i18n>
+              <span>
                 {p.label}
                 {p.type === "range" ? ` ${params[p.id]}` : ""}
               </span>

@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.26.0",
+    title: "Macros et remplacement automatique",
+    items: [
+      "Macros : enregistre une suite d'actions et rejoue-la sur une autre texture, ou sur beaucoup d'un coup (Traitement par lot › Macro).",
+      "Remplacement automatique : chaque image enregistrée dans ton dossier de dépôt avec le nom d'une texture du jeu est mise dans le mod toute seule.",
+      "Nouveau : Calque › Aplatir l'image.",
+    ],
+  },
+  {
     version: "0.25.0",
     title: "Plugins",
     items: [

@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.25.0)
+## Ce que fait la version actuelle (0.26.0)
+
+**Macros et remplacement automatique (0.26, phase 13)**
+
+- **Macros** : Outils › Enregistrer une macro, puis fais tes réglages (couleurs, miroir, taille,
+  effets, filtres et commandes de plugins, aplatir) et Arrêter l'enregistrement. La macro se
+  rejoue sur une autre texture (Outils › Macros…) ou sur beaucoup d'un coup (Traitement par lot ›
+  Macro). On peut retirer une étape, renommer, exporter et importer une macro (JSON).
+- **Remplacement automatique** : un dossier de dépôt surveillé. Chaque image enregistrée dedans
+  (PNG, JPG, PSD, TGA, DDS…) avec le nom d'une texture du jeu est convertie en PNG, mise à la
+  taille du jeu, passée dans une macro au choix et écrite dans le mod. Pratique pour travailler
+  dans Photoshop, Krita ou GIMP et voir le résultat tout de suite.
 
 **Plugins (0.25, phase 12)**
 

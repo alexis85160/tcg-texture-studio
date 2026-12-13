@@ -1,7 +1,8 @@
+import { applyEffect } from "../lib/macros";
 import { Dices, Eye, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorDocument } from "../lib/editor";
-import { defaults, EFFECTS, GROUPS, preview, runIn, type Effect, type Group, type ParamValue } from "../lib/effects";
+import { defaults, EFFECTS, GROUPS, preview, type Effect, type Group, type ParamValue } from "../lib/effects";
 import { Modal } from "./Dialogs";
 
 const PREFS = "ttsu.effects";
@@ -120,21 +121,7 @@ export function EffectsDialog({
     // On laisse l'interface afficher « En cours » avant le calcul.
     setTimeout(() => {
       try {
-        const o = runIn(src, bounds, effect, params, seed);
-        const sel = doc.selection;
-        doc.addLayerWith(
-          `Effet · ${effect.name}`,
-          (g) => {
-            g.drawImage(o.canvas, o.box.x, o.box.y);
-            if (sel) {
-              g.globalCompositeOperation = "destination-in";
-              g.drawImage(sel, 0, 0);
-              g.globalCompositeOperation = "source-over";
-            }
-          },
-          `Effet ${effect.name}`,
-          { blend: o.blend, opacity: o.opacity },
-        );
+        applyEffect(doc, effect.id, params, seed, source);
         notify(`Effet « ${effect.name} » ajouté sur un nouveau calque. Règle son opacité ou supprime-le à tout moment.`);
         onClose();
       } catch (e) {

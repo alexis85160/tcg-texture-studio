@@ -1,7 +1,10 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { EXAMPLE_PLUGIN, NEW_PLUGIN, PLUGIN_TYPES, PluginHost, type PluginAction, type PluginHostApi } from "./lib/plugins";
+import { MacroDialog } from "./components/MacroDialog";
+import { AutoReplaceDialog, useAutoReplace } from "./components/AutoReplace";
+import { loadMacros, runMacro, saveMacros, type Macro, type MacroContext, type MacroStep } from "./lib/macros";
 import { PluginFilterDialog, PluginManagerDialog } from "./components/PluginDialogs";
-import { type Language, mergeLanguages, parseLanguage, setLanguage, systemLanguage, tr, translationTemplate } from "./lib/i18n";
+import { type Language, mergeLanguages, parseLanguage, setLanguage, systemLanguage, t, tr, translationTemplate } from "./lib/i18n";
 import { Moon, Redo2, RefreshCw, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -137,7 +140,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -560,25 +563,49 @@ export default function App() {
   const docRef = useRef(doc);
   docRef.current = doc;
 
+  // ---------- macros ----------
+  const [macros, setMacrosState] = useState<Macro[]>(loadMacros);
+  const setMacros = useCallback((m: Macro[]) => {
+    setMacrosState(m);
+    saveMacros(m);
+  }, []);
+  const [recording, setRecording] = useState<MacroStep[] | null>(null);
+  const [pendingMacro, setPendingMacro] = useState<MacroStep[] | null>(null);
+  const startRecording = useCallback(() => {
+    setRecording([]);
+    EditorDocument.recorder = (step) => setRecording((r) => (r ? [...r, step] : r));
+    notify("Enregistrement de la macro : fais tes réglages, puis Outils › Arrêter l'enregistrement.");
+  }, [notify]);
+  const stopRecording = useCallback(() => {
+    EditorDocument.recorder = null;
+    setPendingMacro(recording ?? []);
+    setRecording(null);
+    setDialog("macros");
+  }, [recording]);
+  useEffect(() => () => void (EditorDocument.recorder = null), []);
+
   // ---------- plugins ----------
   const pluginApi = useRef<PluginHostApi | null>(null);
+  /** Document visé par les plugins pendant une macro en lot (sinon : la texture ouverte). */
+  const pluginDoc = useRef<EditorDocument | null>(null);
+  const targetDoc = () => pluginDoc.current ?? docRef.current;
   pluginApi.current = {
     info: () => {
-      const d = docRef.current;
+      const d = targetDoc();
       return d
         ? { name: d.name, width: d.width, height: d.height, textureName: d.filePath ? baseName(d.filePath) : null, layer: d.active?.name ?? null, hasSelection: !!d.selection }
         : null;
     },
-    pixels: () => docRef.current?.pluginPixels() ?? null,
-    composite: () => docRef.current?.pluginComposite() ?? null,
-    selection: () => docRef.current?.pluginSelection() ?? null,
+    pixels: () => targetDoc()?.pluginPixels() ?? null,
+    composite: () => targetDoc()?.pluginComposite() ?? null,
+    selection: () => targetDoc()?.pluginSelection() ?? null,
     setPixels: (img, label) => {
-      const d = docRef.current;
+      const d = targetDoc();
       if (!d) throw new Error("Aucune texture ouverte.");
       return d.pluginSetPixels(img, label);
     },
     addLayer: (img, name) => {
-      const d = docRef.current;
+      const d = targetDoc();
       if (!d) throw new Error("Aucune texture ouverte.");
       d.pluginAddLayer(img, name);
     },
@@ -642,11 +669,59 @@ export default function App() {
       }
       try {
         await pluginHost.runCommand(a);
+        EditorDocument.recorder?.({ type: "plugin", key: a.key, kind: "command", label: a.label });
       } catch (e) {
         notify(`${a.pluginName} : ${e instanceof Error ? e.message : e}`, "error");
       }
     },
     [pluginHost, notify],
+  );
+
+  const macroCtx: MacroContext = useMemo(
+    () => ({
+      pluginFilter: async (key, image, params) => {
+        const a = pluginHost.actions.find((x) => x.key === key);
+        if (!a) throw new Error(t("Plugin introuvable ou désactivé : {0}", key));
+        return pluginHost.runFilter(a, image, params);
+      },
+      pluginCommand: async (key, d) => {
+        const a = pluginHost.actions.find((x) => x.key === key);
+        if (!a) throw new Error(t("Plugin introuvable ou désactivé : {0}", key));
+        pluginDoc.current = d;
+        try {
+          await pluginHost.runCommand(a);
+        } finally {
+          pluginDoc.current = null;
+        }
+      },
+    }),
+    [pluginHost],
+  );
+  const autoReplace = useAutoReplace({
+    settings,
+    texturesDir: mod?.texturesDir ?? null,
+    textures,
+    gameRoot: assetsRootFor(mod?.gameDir),
+    macros,
+    macroCtx,
+    onWritten: () => {
+      refreshTextures(true);
+      if (settings.autoReloadGame) reloadInGame(true);
+    },
+    notify,
+  });
+  const runMacroHere = useCallback(
+    async (m: Macro) => {
+      const d = docRef.current;
+      if (!d) return notify("Ouvre une texture d'abord.", "warn");
+      try {
+        await runMacro(d, m, macroCtx);
+        notify(`Macro « ${m.name} » appliquée (${m.steps.length} action(s)). Ctrl+Z pour annuler.`);
+      } catch (e) {
+        notify(`Macro interrompue : ${e instanceof Error ? e.message : e}`, "error");
+      }
+    },
+    [macroCtx, notify],
   );
   useEffect(() => {
     if (!isDesktop) return;
@@ -1523,6 +1598,7 @@ export default function App() {
         { label: "Dissocier le groupe", onClick: () => doc?.ungroup(), disabled: doc?.active?.type !== "group" },
         { label: "Dupliquer", onClick: () => doc?.duplicateNode(), disabled: !doc },
         { label: "Fusionner vers le bas / aplatir le groupe", shortcut: "Ctrl+E", onClick: () => doc?.mergeDown(), disabled: !doc },
+        { label: "Aplatir l'image", onClick: () => doc?.flattenAll(), disabled: !doc },
         { separator: true },
         { label: "Ajouter un masque", onClick: () => doc?.addMask(false), disabled: !doc || !!doc.active?.mask },
         { label: "Masque depuis la sélection", onClick: () => doc?.addMask(true), disabled: !doc?.selection || !!doc.active?.mask },
@@ -1581,6 +1657,12 @@ export default function App() {
         { label: "Palette de commandes…", shortcut: "Ctrl+K", onClick: () => setPaletteOpen(true) },
         { label: "Traitement par lot…", shortcut: "Ctrl+Maj+B", onClick: () => (mod ? setDialog("batch") : setSetupOpen(true)) },
         { label: "Vérifier le mod…", shortcut: "Ctrl+Maj+V", onClick: () => (mod ? setDialog("check") : setSetupOpen(true)) },
+        { separator: true },
+        recording
+          ? { label: `Arrêter l'enregistrement (${recording.length})`, onClick: stopRecording }
+          : { label: "Enregistrer une macro", onClick: startRecording },
+        { label: "Macros…", onClick: () => setDialog("macros") },
+        { label: "Remplacement automatique…", onClick: () => (mod ? setDialog("autoReplace") : setSetupOpen(true)) },
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
         { label: "Quoi de neuf…", onClick: () => setDialog("whatsnew") },
@@ -1803,6 +1885,16 @@ export default function App() {
             <button className="link" onClick={() => setSetupOpen(true)} title="Changer de dossier">
               {mod.texturesDir}
             </button>
+            {autoReplace.active && (
+              <button className="link drop-pill" onClick={() => setDialog("autoReplace")} title={settings.dropFolder}>
+                <span className="rec-dot drop" /> Remplacement auto
+              </button>
+            )}
+            {recording && (
+              <button className="link rec-pill" onClick={stopRecording} title="Clic : arrêter l'enregistrement">
+                <span className="rec-dot" /> {`Macro : ${recording.length} action(s)`}
+              </button>
+            )}
             {gameOpen !== null && (
               <button
                 className={`link game-state ${gameOpen ? "ok" : "off"}`}
@@ -1877,6 +1969,36 @@ export default function App() {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === "autoReplace" && (
+        <AutoReplaceDialog
+          settings={settings}
+          setSettings={setSettings}
+          macros={macros}
+          log={autoReplace.log}
+          onScanAll={() => autoReplace.scan(true)}
+          onMarkExisting={autoReplace.markExisting}
+          onClearLog={autoReplace.clearLog}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "macros" && (
+        <MacroDialog
+          macros={macros}
+          setMacros={setMacros}
+          pending={pendingMacro}
+          onDiscardPending={() => setPendingMacro(null)}
+          canRun={!!doc}
+          onRun={(m) => {
+            setDialog(null);
+            runMacroHere(m);
+          }}
+          notify={notify}
+          onClose={() => {
+            setPendingMacro(null);
+            setDialog(null);
+          }}
+        />
+      )}
       {dialog === "plugins" && (
         <PluginManagerDialog host={pluginHost} onReload={() => reloadPlugins()} onCreate={createPlugin} onClose={() => setDialog(null)} />
       )}
@@ -1886,8 +2008,9 @@ export default function App() {
           action={pluginFilter.action}
           source={pluginFilter.source}
           onClose={() => setPluginFilter(null)}
-          onApply={(img) => {
+          onApply={(img, params) => {
             const ok = docRef.current?.pluginSetPixels(img, pluginFilter.action.label);
+            if (ok) EditorDocument.recorder?.({ type: "plugin", key: pluginFilter.action.key, kind: "filter", label: pluginFilter.action.label, params });
             setPluginFilter(null);
             if (ok) notify(`${pluginFilter.action.label} appliqué.`);
           }}
@@ -1959,6 +2082,8 @@ export default function App() {
           texturesDir={mod.texturesDir}
           textures={textures}
           gameRoot={assetsRootFor(mod.gameDir)}
+          macros={macros}
+          macroCtx={macroCtx}
           notify={notify}
           onDone={() => refreshTextures()}
           onClose={() => setDialog(null)}

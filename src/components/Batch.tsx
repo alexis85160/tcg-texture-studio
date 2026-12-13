@@ -1,7 +1,7 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { tr } from "../lib/i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { FileOutput, FolderOpen, Gamepad2, Layers, Package, Palette, PenLine, Play, Power } from "lucide-react";
+import { Clapperboard, FileOutput, FolderOpen, Gamepad2, Layers, Package, Palette, PenLine, Play, Power } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   fileUrl,
@@ -16,7 +16,8 @@ import {
   type GameTexture,
   type TextureEntry,
 } from "../lib/api";
-import { adjustmentFilter, bytesToImage, type Adjustments } from "../lib/editor";
+import { adjustmentFilter, bytesToImage, EditorDocument, type Adjustments } from "../lib/editor";
+import { describeStep, runMacro, type Macro, type MacroContext } from "../lib/macros";
 import { EXPORT_FORMATS } from "../lib/formats";
 import { Modal } from "./Dialogs";
 import { Thumb } from "./TextureBrowser";
@@ -40,7 +41,7 @@ interface Item {
   disabled?: boolean;
 }
 
-type Mode = "color" | "export" | "rename" | "state";
+type Mode = "color" | "export" | "rename" | "state" | "macro";
 
 interface ExportOpts {
   format: string;
@@ -178,10 +179,14 @@ export function BatchDialog({
   onDone,
   onClose,
   notify,
+  macros = [],
+  macroCtx,
 }: {
   texturesDir: string;
   textures: TextureEntry[];
   gameRoot: string | null;
+  macros?: Macro[];
+  macroCtx?: MacroContext;
   onDone: () => void;
   onClose: () => void;
   notify: (text: string, kind?: "ok" | "error" | "warn") => void;
@@ -293,6 +298,39 @@ export function BatchDialog({
   };
 
   const replacing = chosen.filter((c) => c.exists).length;
+
+  // ----- macro en lot -----
+  const [macroId, setMacroId] = useState<string>(() => macros[0]?.id ?? "");
+  const macro = macros.find((m) => m.id === macroId) ?? null;
+  const runMacroBatch = async () => {
+    if (!macro || !macroCtx) return;
+    cancel.current = false;
+    setProgress({ done: 0, total: chosen.length });
+    const failed: string[] = [];
+    let done = 0;
+    for (const it of chosen) {
+      if (cancel.current) break;
+      try {
+        const img = await bytesToImage(await readFile(it.path));
+        const d = EditorDocument.fromImage(img, it.name);
+        img.close?.();
+        await runMacro(d, macro, macroCtx);
+        await writeTexture(it.dest, await d.toPng(), true);
+      } catch (e) {
+        failed.push(`${it.name} (${e instanceof Error ? e.message : e})`);
+      }
+      done++;
+      setProgress({ done, total: chosen.length });
+    }
+    setProgress(null);
+    onDone();
+    if (failed.length)
+      notify(`${done - failed.length} texture(s) traitées, ${failed.length} échec(s) : ${failed.slice(0, 3).join(", ")}`, "error");
+    else {
+      notify(`${done} texture(s) écrites dans le mod${cancel.current ? " (arrêté)" : ""}. Les versions remplacées sont dans les sauvegardes. F5 dans le jeu.`);
+      onClose();
+    }
+  };
 
   // ----- export en lot -----
   const pickFolder = async () => {
@@ -466,7 +504,38 @@ export function BatchDialog({
             <button className={mode === "state" ? "on" : ""} onClick={() => setMode("state")}>
               <Power size={14} /> ON / OFF
             </button>
+            <button className={mode === "macro" ? "on" : ""} onClick={() => setMode("macro")}>
+              <Clapperboard size={14} /> Macro
+            </button>
           </div>
+          {mode === "macro" && (
+            <div className="batch-form">
+              {macros.length ? (
+                <>
+                  <label className="field">
+                    <span>Macro à appliquer</span>
+                    <select value={macroId} onChange={(e) => setMacroId(e.target.value)} data-no-i18n>
+                      {macros.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {macro && (
+                    <ol className="macro-preview">
+                      {macro.steps.map((st, i) => (
+                        <li key={i}>{describeStep(st)}</li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="muted small">Chaque texture cochée est ouverte, la macro est rejouée, puis le résultat est écrit dans le mod.</p>
+                </>
+              ) : (
+                <p className="muted">Aucune macro. Outils › Enregistrer une macro pour en créer une.</p>
+              )}
+            </div>
+          )}
           {mode === "export" && (
             <div className="batch-form">
               <label className="field">
@@ -641,7 +710,7 @@ export function BatchDialog({
           </>
         ) : (
           <>
-            {mode === "color" && (
+            {(mode === "color" || mode === "macro") && (
               <span className="muted small">
                 {source === "game"
                   ? `Les originaux modifiés sont écrits dans le mod${replacing ? `, ${replacing} remplacent une texture existante (sauvegardée)` : ""}.`
@@ -650,6 +719,11 @@ export function BatchDialog({
             )}
             <span className="grow" />
             <button onClick={onClose}>Fermer</button>
+            {mode === "macro" && (
+              <button className="primary" disabled={!chosen.length || !macro?.steps.length} onClick={runMacroBatch}>
+                <Play size={14} /> Appliquer à {chosen.length} texture(s)
+              </button>
+            )}
             {mode === "color" && (
               <button className="primary" disabled={!chosen.length || neutral} onClick={runBatch}>
                 <Play size={14} /> Appliquer à {chosen.length} texture(s)

@@ -208,6 +208,13 @@ export interface Settings {
   confirmQuit?: boolean;
   /** Surveiller si le jeu est lancé (pastille de la barre d'état, par défaut : oui). */
   watchGame?: boolean;
+  /** Remplacement automatique : dossier de dépôt surveillé. */
+  dropFolder?: string;
+  dropEnabled?: boolean;
+  /** Macro rejouée sur chaque image déposée. */
+  dropMacro?: string;
+  /** Mettre l'image à la taille de la texture du jeu (par défaut : oui). */
+  dropFitSize?: boolean;
   /** Version du format des préférences (migrations). */
   v?: number;
 }

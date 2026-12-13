@@ -99,6 +99,8 @@ export interface Modifiers {
   ctrl?: boolean;
 }
 
+import type { MacroStep } from "./macros";
+
 export interface Adjustments {
   brightness: number;
   contrast: number;
@@ -226,6 +228,9 @@ export class EditorDocument {
   private gesture: Gesture | null = null;
   private cloneOffset: { x: number; y: number } | null = null;
   private penDragIndex: number | null = null;
+
+  /** Enregistreur de macro : reçoit chaque action rejouable (voir macros.ts). */
+  static recorder: ((step: MacroStep) => void) | null = null;
 
   constructor(width: number, height: number, name: string) {
     this.width = width;
@@ -858,9 +863,12 @@ export class EditorDocument {
     }
     this.setSelectionVersion(null);
     this.commit(axis === "h" ? "Miroir horizontal" : "Miroir vertical");
+    EditorDocument.recorder?.({ type: "flip", axis });
   }
 
   resize(width: number, height: number) {
+    const oldW = this.width;
+    const oldH = this.height;
     width = Math.max(1, Math.round(width));
     height = Math.max(1, Math.round(height));
     const scale = (src: HTMLCanvasElement) => {
@@ -885,6 +893,7 @@ export class EditorDocument {
     this.scratch = makeCanvas(width, height);
     this.setSelectionVersion(null);
     this.commit(`Redimensionner en ${width}×${height}`);
+    EditorDocument.recorder?.({ type: "resize", w: width, h: height, sx: width / oldW, sy: height / oldH });
   }
 
   applyAdjustments(a: Adjustments) {
@@ -908,6 +917,19 @@ export class EditorDocument {
     }
     c.drawImage(this.scratch, 0, 0);
     this.commitPixels(target.node, "Réglages de couleur");
+    EditorDocument.recorder?.({ type: "adjust", a: { ...a } });
+  }
+
+  /** Fusionne tous les calques visibles en un seul. Annulable. */
+  flattenAll() {
+    const flat = this.flatten();
+    const n = this.makeNode("layer", "Image aplatie");
+    ctx2d(n.canvas).drawImage(flat, 0, 0);
+    this.nodes = [n];
+    this.activeId = n.id;
+    this.editingMask = false;
+    this.commit("Aplatir l'image");
+    EditorDocument.recorder?.({ type: "flatten" });
   }
 
   // ---------- API des plugins ----------

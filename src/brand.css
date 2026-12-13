@@ -3049,3 +3049,34 @@ button:has(> svg) {
 }
 .plugin-preview canvas { max-width: 100%; max-height: 340px; image-rendering: auto; }
 .small { font-size: 0.9em; }
+
+/* ---------- macros et remplacement automatique ---------- */
+.rec-pill, .drop-pill { display: inline-flex; align-items: center; gap: 6px; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 0 3px color-mix(in srgb, #ff4d4d 30%, transparent); animation: rec-blink 1.2s ease-in-out infinite; }
+.rec-dot.drop { background: #3ddc97; box-shadow: 0 0 0 3px color-mix(in srgb, #3ddc97 30%, transparent); }
+@keyframes rec-blink { 50% { opacity: 0.35; } }
+[data-motion="off"] .rec-dot { animation: none; }
+.macro-pending {
+  border: 1px solid color-mix(in srgb, #ff4d4d 45%, var(--line));
+  background: color-mix(in srgb, #ff4d4d 7%, var(--panel-2));
+  border-radius: calc(var(--radius) + 4px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.macro-pending ol, .macro-steps ol, .macro-preview { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 3px; }
+.macro-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.macro-row { border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px); background: var(--panel-2); padding: 8px 10px; }
+.macro-head { display: flex; align-items: center; gap: 8px; }
+.macro-name { background: transparent; border: 1px solid transparent; font-weight: 600; padding: 4px 6px; }
+.macro-name:hover, .macro-name:focus { border-color: var(--line); background: var(--input); }
+.macro-steps { padding: 8px 4px 4px 34px; display: flex; flex-direction: column; gap: 8px; }
+.macro-steps li { display: flex; align-items: center; gap: 6px; }
+.macro-steps li .icon-btn { width: 22px; height: 22px; opacity: 0.6; }
+.macro-steps li:hover .icon-btn { opacity: 1; }
+.drop-log { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.drop-log ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 0.92em; }
+.drop-log li { padding: 4px 8px; border-radius: var(--radius); background: var(--panel-2); border-left: 3px solid var(--line); }
+.drop-log li.ok { border-left-color: #3ddc97; }
+.drop-log li.bad { border-left-color: #ff6b6b; }

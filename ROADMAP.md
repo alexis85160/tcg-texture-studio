@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.25.0.
+Mise à jour : 13 décembre 2026, version 0.26.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -20,7 +20,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
 | 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
 | 12 | Plugins | ✅ terminée (JavaScript ; Lua, C# et Python écartés) |
-| 13 | Scripting | 🔨 commencée |
+| 13 | Scripting | ✅ terminée |
 | 14 | Performances | 🔨 commencée |
 | 15 | Fonctionnalités « Ultimate » | 🔨 commencée |
 
@@ -152,7 +152,7 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Plugins Lua (interpréteur intégré) | ⏳ écarté pour l'instant : JavaScript fait déjà tout, sans rien installer |
 | C# et Python (processus séparé, demandent .NET ou Python chez l'utilisateur) | ⏳ écarté pour l'instant, même raison |
 
-## Phase 13 : scripting 🔨
+## Phase 13 : scripting ✅
 
 | Élément | État |
 | --- | --- |
@@ -161,8 +161,8 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Renommage d'une texture vers le bon nom du jeu | ✅ (0.11) |
 | Export en lot vers d'autres formats et tailles | ✅ (0.19) |
 | Renommage en lot avec règles (préfixe, suffixe, chercher/remplacer, casse, conflits signalés) | ✅ (0.19) |
-| Macros (enregistrer une suite d'actions et la rejouer) | ⏳ |
-| Remplacement automatique | ⏳ |
+| Macros (enregistrer une suite d'actions et la rejouer, aussi en lot) | ✅ (0.26) |
+| Remplacement automatique (dossier de dépôt surveillé, conversion, taille du jeu, macro) | ✅ (0.26) |
 
 ## Phase 14 : performances 🔨
 
