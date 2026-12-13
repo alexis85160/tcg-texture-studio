@@ -283,7 +283,9 @@ export default function App() {
           if (!manual) notify(`Version ${u.version} disponible. Outils › Mise à jour pour l'installer.`);
         } else if (manual) notify(`Tu as la dernière version (${__APP_VERSION__}).`);
       } catch (e) {
-        if (manual) notify(`Vérification impossible : ${e}`, "error");
+        // Pas encore de version publiée (latest.json absent) : pas une vraie erreur.
+        if (manual && /valid release JSON|404/i.test(String(e))) notify(`Aucune version publiée en ligne pour l'instant. Tu as la ${__APP_VERSION__}.`, "warn");
+        else if (manual) notify(`Vérification impossible : ${e}`, "error");
       }
     },
     [notify],

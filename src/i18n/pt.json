@@ -1490,5 +1490,6 @@
  "L'appli parle ta langue": "O app fala o seu idioma",
  "Interface en français, anglais, espagnol, allemand ou portugais (Paramètres › Langue, ou Auto pour suivre Windows).": "Interface em francês, inglês, espanhol, alemão ou português (Configurações › Idioma, ou Auto para seguir o Windows).",
  "Changement de langue immédiat, sans redémarrer, y compris les boîtes de dialogue Windows et les raccourcis.": "Troca de idioma imediata, sem reiniciar, incluindo as caixas de diálogo do Windows e os atalhos.",
- "Langues de la communauté : « Créer une traduction » écrit un fichier JSON à traduire, qui apparaît ensuite dans la liste.": "Idiomas da comunidade: \"Criar uma tradução\" grava um arquivo JSON para traduzir, que depois aparece na lista."
+ "Langues de la communauté : « Créer une traduction » écrit un fichier JSON à traduire, qui apparaît ensuite dans la liste.": "Idiomas da comunidade: \"Criar uma tradução\" grava um arquivo JSON para traduzir, que depois aparece na lista.",
+ "Aucune version publiée en ligne pour l'instant. Tu as la {0}.": "Ainda não há versão publicada online. Você tem a {0}."
 }
