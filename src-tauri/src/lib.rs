@@ -4,6 +4,8 @@
 //! TextureReplacer, lister les textures, lire et écrire les PNG, et garder
 //! une sauvegarde de chaque fichier avant de l'écraser.
 
+mod game_assets;
+
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -451,6 +453,43 @@ fn file_exists(path: String) -> bool {
     Path::new(&path).is_file()
 }
 
+// ---------- assets du jeu (AssetRipper) ----------
+
+fn with_index<T>(root: &str, force: bool, f: impl FnOnce(&game_assets::Index) -> T) -> Result<T, String> {
+    // On accepte le dossier d'export AssetRipper lui-même ou son sous-dossier Assets.
+    let mut dir = PathBuf::from(root);
+    for sub in [["ExportedProject", "Assets"].as_slice(), ["Assets"].as_slice()] {
+        let candidate = sub.iter().fold(dir.clone(), |p, s| p.join(s));
+        if candidate.is_dir() {
+            dir = candidate;
+            break;
+        }
+    }
+    let root = &*dir.to_string_lossy().into_owned();
+    let mut guard = game_assets::INDEX.lock().map_err(|e| e.to_string())?;
+    let stale = guard.as_ref().map(|i| i.root() != Path::new(root)).unwrap_or(true);
+    if force || stale {
+        *guard = Some(game_assets::build(Path::new(root))?);
+    }
+    Ok(f(guard.as_ref().unwrap()))
+}
+
+/// (Re)construit l'index des assets exportés : textures, matériaux, meshes et liens.
+#[tauri::command]
+async fn index_game_assets(root: String) -> Result<game_assets::IndexStats, String> {
+    tauri::async_runtime::spawn_blocking(move || with_index(&root, true, |i| i.stats()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Modèles du jeu qui utilisent la texture donnée (nom sans extension).
+#[tauri::command]
+async fn find_game_models(root: String, texture: String) -> Result<Vec<game_assets::ModelMatch>, String> {
+    tauri::async_runtime::spawn_blocking(move || with_index(&root, false, |i| i.find(&texture)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -468,7 +507,9 @@ pub fn run() {
             restore_backup,
             delete_app_file,
             list_files,
-            file_exists
+            file_exists,
+            index_game_assets,
+            find_game_models
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

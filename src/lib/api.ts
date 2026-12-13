@@ -71,3 +71,32 @@ export function joinPath(dir: string, ...parts: string[]) {
   const sep = dir.includes("\\") ? "\\" : "/";
   return [dir.replace(/[\\/]+$/, ""), ...parts.map((p) => p.replace(/[\\/]+/g, sep))].join(sep);
 }
+
+// ---------- assets du jeu (AssetRipper) ----------
+
+export interface GameModelMatch {
+  meshName: string;
+  meshPath: string;
+  slot: number;
+  material: string;
+  uses: number;
+}
+
+export interface GameIndexStats {
+  textures: number;
+  materials: number;
+  meshes: number;
+  links: number;
+}
+
+/** (Re)construit l'index des assets exportés (peut prendre une minute la première fois). */
+export const indexGameAssets = (root: string) => invoke<GameIndexStats>("index_game_assets", { root });
+
+/** Modèles du jeu qui utilisent une texture (nom sans extension). */
+export const findGameModels = (root: string, texture: string) => invoke<GameModelMatch[]>("find_game_models", { root, texture });
+
+const ASSETS_KEY = "ttsu.assetsDir";
+export const savedAssetsDir = () => localStorage.getItem(ASSETS_KEY);
+export const saveAssetsDir = (dir: string | null) => (dir ? localStorage.setItem(ASSETS_KEY, dir) : localStorage.removeItem(ASSETS_KEY));
+/** Dossier d'export AssetRipper attendu à côté des données du jeu. */
+export const defaultAssetsDir = (gameDir: string) => joinPath(gameDir, "Card Shop Simulator_Data", "assetripper");

@@ -216,6 +216,13 @@ export function builtinModel(id: string): ModelInfo {
 export async function loadModel(bytes: ArrayBuffer, fileName: string): Promise<ModelInfo> {
   const ext = fileName.split(".").pop()?.toLowerCase();
   const name = fileName.replace(/\.[^.]+$/, "");
+  if (ext === "asset") {
+    const { parseUnityMesh } = await import("./unityMesh");
+    const m = parseUnityMesh(new TextDecoder().decode(bytes));
+    // Dans Unity, l'avant des objets regarde vers -Z : on le tourne vers la caméra.
+    m.geometry.rotateY(Math.PI);
+    return { object: new THREE.Mesh(m.geometry), flipY: true, name: m.name };
+  }
   if (ext === "obj") {
     const obj = new OBJLoader().parse(new TextDecoder().decode(bytes));
     return { object: obj, flipY: true, name };
@@ -228,7 +235,7 @@ export async function loadModel(bytes: ArrayBuffer, fileName: string): Promise<M
     const fbx = new FBXLoader().parse(bytes, "");
     return { object: fbx, flipY: true, name };
   }
-  throw new Error(`Format non pris en charge : .${ext} (OBJ, GLB, GLTF ou FBX).`);
+  throw new Error(`Format non pris en charge : .${ext} (OBJ, GLB, GLTF, FBX ou mesh Unity .asset).`);
 }
 
 /** Centre le modèle et le met à une taille d'environ 1,5 unité. */
@@ -270,13 +277,16 @@ export function analyzeUv(object: THREE.Object3D, maxTriangles = 200_000): UvLay
     const uv = g.attributes.uv;
     if (!pos || !uv) return;
     if (Array.isArray(g.userData.faces)) faces.push(...g.userData.faces);
+    else faces.push(...detectFaces(mesh, maxTriangles));
     const index = g.index;
-    const count = index ? index.count : pos.count;
+    // Modèle du jeu : seul le sous-mesh qui porte la texture compte.
+    const range = slotRange(mesh);
+    const count = range ? range.start + range.count : index ? index.count : pos.count;
     const q = (v: number) => Math.round(v * 1e4);
     const vkey = (i: number) => `${q(pos.getX(i))},${q(pos.getY(i))},${q(pos.getZ(i))}`;
     const seen = new Map<string, { u0: number; v0: number; u1: number; v1: number; a: number; b: number; seam: boolean }>();
 
-    for (let t = 0; t + 2 < count && triangles < maxTriangles; t += 3, triangles++) {
+    for (let t = range?.start ?? 0; t + 2 < count && triangles < maxTriangles; t += 3, triangles++) {
       const ids = index ? [index.getX(t), index.getX(t + 1), index.getX(t + 2)] : [t, t + 1, t + 2];
       for (let e = 0; e < 3; e++) {
         const a = ids[e];
@@ -357,4 +367,127 @@ export function drawUvTemplate(ctx: CanvasRenderingContext2D, w: number, h: numb
     }
     ctx.stroke();
   }
+}
+
+/** Plage d'indices du sous-mesh qui porte la texture (modèles du jeu), sinon null. */
+function slotRange(mesh: THREE.Mesh): { start: number; count: number } | null {
+  const slot = mesh.userData.slot;
+  if (typeof slot !== "number") return null;
+  const g = (mesh.geometry as THREE.BufferGeometry).groups.find((x) => x.materialIndex === slot);
+  return g ? { start: g.start, count: g.count } : null;
+}
+
+const DIRECTIONS: [THREE.Vector3, string][] = [
+  [new THREE.Vector3(0, 0, 1), "Avant"],
+  [new THREE.Vector3(0, 0, -1), "Arrière"],
+  [new THREE.Vector3(0, 1, 0), "Dessus"],
+  [new THREE.Vector3(0, -1, 0), "Dessous"],
+  [new THREE.Vector3(1, 0, 0), "Droite"],
+  [new THREE.Vector3(-1, 0, 0), "Gauche"],
+];
+
+/**
+ * Détecte les faces d'un modèle à partir de ses UV : chaque « île » UV (groupe
+ * de triangles reliés dans la texture) devient une face, nommée selon la
+ * direction vers laquelle elle regarde (avant, dessus, gauche…).
+ */
+export function detectFaces(mesh: THREE.Mesh, maxTriangles = 200_000): UvFace[] {
+  const g = mesh.geometry as THREE.BufferGeometry;
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  if (!pos || !uv) return [];
+  const index = g.index;
+  const range = slotRange(mesh) ?? { start: 0, count: index ? index.count : pos.count };
+  const triCount = Math.min(Math.floor(range.count / 3), maxTriangles);
+  const vid = (k: number) => (index ? index.getX(k) : k);
+  const q = (v: number) => Math.round(v * 1e4);
+  const vkey = (i: number) => `${q(pos.getX(i))},${q(pos.getY(i))},${q(pos.getZ(i))},${q(uv.getX(i))},${q(uv.getY(i))}`;
+
+  // Union-find des triangles qui partagent une arête (mêmes positions et mêmes UV).
+  const parent = new Int32Array(triCount).map((_, i) => i);
+  const find = (x: number): number => {
+    while (parent[x] !== x) x = parent[x] = parent[parent[x]];
+    return x;
+  };
+  const edgeOwner = new Map<string, number>();
+  for (let t = 0; t < triCount; t++) {
+    const base = range.start + t * 3;
+    const keys = [vkey(vid(base)), vkey(vid(base + 1)), vkey(vid(base + 2))];
+    for (let e = 0; e < 3; e++) {
+      const a = keys[e];
+      const b = keys[(e + 1) % 3];
+      const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const o = edgeOwner.get(k);
+      if (o === undefined) edgeOwner.set(k, t);
+      else parent[find(t)] = find(o);
+    }
+  }
+
+  interface Island { u0: number; v0: number; u1: number; v1: number; area: number; normal: THREE.Vector3 }
+  const islands = new Map<number, Island>();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let t = 0; t < triCount; t++) {
+    const base = range.start + t * 3;
+    const i0 = vid(base), i1 = vid(base + 1), i2 = vid(base + 2);
+    const root = find(t);
+    let isl = islands.get(root);
+    if (!isl) islands.set(root, (isl = { u0: Infinity, v0: Infinity, u1: -Infinity, v1: -Infinity, area: 0, normal: new THREE.Vector3() }));
+    for (const i of [i0, i1, i2]) {
+      isl.u0 = Math.min(isl.u0, uv.getX(i));
+      isl.u1 = Math.max(isl.u1, uv.getX(i));
+      isl.v0 = Math.min(isl.v0, uv.getY(i));
+      isl.v1 = Math.max(isl.v1, uv.getY(i));
+    }
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    n.subVectors(c, b).cross(a.clone().sub(b));
+    isl.normal.add(n);
+    const du1 = uv.getX(i1) - uv.getX(i0), dv1 = uv.getY(i1) - uv.getY(i0);
+    const du2 = uv.getX(i2) - uv.getX(i0), dv2 = uv.getY(i2) - uv.getY(i0);
+    isl.area += Math.abs(du1 * dv2 - du2 * dv1) / 2;
+  }
+
+  const label = (normal: THREE.Vector3) => {
+    const dir = normal.lengthSq() > 0 ? normal.clone().normalize() : new THREE.Vector3();
+    let best = "Zone";
+    let score = 0.55;
+    for (const [d, name] of DIRECTIONS) {
+      const s = dir.dot(d);
+      if (s > score) {
+        score = s;
+        best = name;
+      }
+    }
+    return best;
+  };
+
+  // Plusieurs faces 3D peuvent partager la même zone de texture (avant et
+  // arrière d'une boîte, emplacements répétés d'un présentoir) : on les regroupe.
+  const groups = new Map<string, { u0: number; v0: number; u1: number; v1: number; area: number; labels: Map<string, number> }>();
+  const r2 = (x: number) => Math.round(x * 100);
+  for (const i of islands.values()) {
+    if (!Number.isFinite(i.u0)) continue;
+    const key = `${r2(i.u0)},${r2(i.v0)},${r2(i.u1)},${r2(i.v1)}`;
+    let gr = groups.get(key);
+    if (!gr) groups.set(key, (gr = { u0: i.u0, v0: i.v0, u1: i.u1, v1: i.v1, area: 0, labels: new Map() }));
+    gr.area = Math.max(gr.area, i.area);
+    const l = label(i.normal);
+    gr.labels.set(l, (gr.labels.get(l) ?? 0) + i.area);
+  }
+  const list = [...groups.values()];
+  const total = list.reduce((s, i) => s + i.area, 0) || 1;
+  const kept = list
+    .filter((i) => i.area / total > 0.004)
+    .sort((x, y) => y.area - x.area)
+    .slice(0, 40);
+  const counts = new Map<string, number>();
+  return kept.map((i) => {
+    const names = [...i.labels.entries()].sort((x, y) => y[1] - x[1]).map(([n]) => n).filter((n) => n !== "Zone");
+    const base = names.length === 0 || names.length > 3 ? "Zone" : names.join(" / ");
+    const k = (counts.get(base) ?? 0) + 1;
+    counts.set(base, k);
+    const name = k > 1 || base === "Zone" ? `${base} ${k}` : base;
+    return { name, u0: i.u0, v0: i.v0, u1: i.u1, v1: i.v1 };
+  });
 }

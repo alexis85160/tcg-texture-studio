@@ -954,6 +954,7 @@ export default function App() {
                         tool={tool}
                         toolSettings={toolSettings}
                         meshesDir={mod?.meshesDir ?? null}
+                        gameDir={mod?.gameDir ?? null}
                         onPickColor={(color) => setToolSetting({ color })}
                         onUvLayout={onUvLayout}
                         notify={notify}

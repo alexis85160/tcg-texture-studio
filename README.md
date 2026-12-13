@@ -3,7 +3,16 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.5.0)
+## Ce que fait la version actuelle (0.6.0)
+
+**Modèles du jeu (0.6)**
+
+- Lit l'export AssetRipper du jeu (par défaut `Card Shop Simulator_Data\assetripper`, modifiable dans
+  la vue 3D, panneau Scène). Les meshes Unity `.asset` s'ouvrent directement.
+- À l'ouverture d'une texture, l'app retrouve tout seule le modèle du jeu qui l'utilise
+  (texture → matériau → prefab ou scène → mesh) et l'affiche avec la texture sur le bon emplacement.
+- Les faces sont détectées depuis les UV du vrai modèle (Avant, Arrière, Dessus, Dessous, Gauche,
+  Droite) et nommées sur l'image 2D.
 
 **Identité visuelle (0.5)**
 

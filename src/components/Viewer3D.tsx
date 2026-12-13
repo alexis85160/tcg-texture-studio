@@ -1,14 +1,26 @@
 // Vue 3D : affiche la texture en cours d'édition sur un modèle, en temps réel,
 // et permet de peindre directement sur le modèle.
 
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
-import { joinPath, listFiles, readFile, writeTexture, type FileEntry } from "../lib/api";
+import {
+  defaultAssetsDir,
+  findGameModels,
+  indexGameAssets,
+  joinPath,
+  listFiles,
+  readFile,
+  saveAssetsDir,
+  savedAssetsDir,
+  writeTexture,
+  type FileEntry,
+  type GameModelMatch,
+} from "../lib/api";
 import type { EditorDocument, Tool, ToolSettings } from "../lib/editor";
 import { analyzeUv, BUILTIN_MODELS, drawUvTemplate, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
 
@@ -38,6 +50,8 @@ export interface ViewerSettings {
   uvOffsetY: number;
   uvScale: number;
   uvRotation: number;
+  /** Choisir tout seul le modèle du jeu qui utilise la texture ouverte. */
+  autoGame: boolean;
 }
 
 const DEFAULTS: ViewerSettings = {
@@ -66,6 +80,7 @@ const DEFAULTS: ViewerSettings = {
   uvOffsetY: 0,
   uvScale: 1,
   uvRotation: 0,
+  autoGame: true,
 };
 
 const KEY = "ttsu.viewer3d";
@@ -76,17 +91,41 @@ interface Props {
   tool: Tool;
   toolSettings: ToolSettings;
   meshesDir: string | null;
+  /** Dossier du jeu (pour trouver l'export AssetRipper). */
+  gameDir: string | null;
   onPickColor: (hex: string) => void;
   onUvLayout: (layout: UvLayout | null, flipY: boolean) => void;
   notify: (text: string, kind?: "ok" | "error") => void;
 }
 
-export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickColor, onUvLayout, notify }: Props) {
+/** Place la caméra pour voir tout le modèle, légèrement de trois quarts. */
+function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, object: THREE.Object3D | null) {
+  const center = new THREE.Vector3();
+  let radius = 1;
+  if (object) {
+    const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+    center.copy(sphere.center);
+    radius = sphere.radius || 1;
+  }
+  // On tient compte du champ le plus étroit (vertical ou horizontal selon la forme de la vue).
+  const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * camera.aspect);
+  const dist = (radius / Math.sin(Math.min(vHalf, hHalf))) * 1.05;
+  const dir = new THREE.Vector3(0.35, 0.3, 1).normalize();
+  camera.position.copy(center).addScaledVector(dir, dist);
+  camera.near = Math.max(0.001, dist / 100);
+  camera.far = dist * 100;
+  camera.updateProjectionMatrix();
+  controls.target.copy(center);
+  controls.update();
+}
+
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify }: Props) {
   const [vs, setVs] = useState<ViewerSettings>(() => {
     try {
       const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
       // Un modèle importé n'est pas conservé entre deux sessions.
-      if (saved.model === "custom") saved.model = DEFAULTS.model;
+      if (saved.model === "custom" || saved.model === "game") saved.model = DEFAULTS.model;
       return saved;
     } catch {
       return DEFAULTS;
@@ -98,6 +137,15 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
   const [panel, setPanel] = useState<null | "scene" | "material" | "uv">(null);
   const [modMeshes, setModMeshes] = useState<FileEntry[]>([]);
   const [custom, setCustom] = useState<ModelInfo | null>(null);
+  // Modèles du jeu (export AssetRipper).
+  const [assetsDir, setAssetsDirState] = useState<string | null>(() => savedAssetsDir());
+  const effectiveAssetsDir = assetsDir ?? (gameDir ? defaultAssetsDir(gameDir) : null);
+  const [matches, setMatches] = useState<GameModelMatch[]>([]);
+  const [matchIdx, setMatchIdx] = useState(0);
+  const [gameModel, setGameModel] = useState<ModelInfo | null>(null);
+  const [gameStatus, setGameStatus] = useState("");
+  const [indexVersion, setIndexVersion] = useState(0);
+  const [indexing, setIndexing] = useState(false);
   const [triangles, setTriangles] = useState(0);
   const hostRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,6 +167,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     texCanvas: HTMLCanvasElement;
     texture: THREE.CanvasTexture;
     material: THREE.MeshStandardMaterial;
+    /** Matériau neutre des autres parties d'un modèle du jeu. */
+    otherMaterial: THREE.MeshStandardMaterial;
     model: ModelInfo | null;
     seamLines: THREE.LineSegments[];
     requestRender: () => void;
@@ -214,6 +264,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
       texCanvas,
       texture,
       material,
+      otherMaterial: new THREE.MeshStandardMaterial({ color: 0x8a8794, roughness: 0.7, metalness: 0.1 }),
       model: null,
       seamLines: [],
       requestRender,
@@ -269,7 +320,10 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
   useEffect(() => {
     const t = three.current!;
     let info: ModelInfo;
-    if (vs.model === "custom" && custom) info = custom;
+    if (vs.model === "game") {
+      if (!gameModel) return;
+      info = gameModel;
+    } else if (vs.model === "custom" && custom) info = custom;
     else if (vs.model === "custom" || vs.model.startsWith("mod:")) {
       if (!vs.model.startsWith("mod:")) return;
       const path = vs.model.slice(4);
@@ -296,7 +350,13 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     info.object.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) {
-        m.material = t.material;
+        const slot = m.userData.slot;
+        const groups = (m.geometry as THREE.BufferGeometry).groups;
+        // Modèle du jeu : la texture ne va que sur son emplacement de matériau.
+        if (typeof slot === "number" && groups.length > 1) {
+          const n = Math.max(...groups.map((g) => g.materialIndex ?? 0)) + 1;
+          m.material = Array.from({ length: n }, (_, i) => (i === slot ? t.material : t.otherMaterial));
+        } else m.material = t.material;
         m.castShadow = true;
         m.receiveShadow = true;
       }
@@ -309,8 +369,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     // Pose le sol sous le modèle et recadre la caméra.
     const box = new THREE.Box3().setFromObject(info.object);
     t.grid.position.y = t.ground.position.y = box.min.y - 0.001;
-    t.controls.target.copy(box.getCenter(new THREE.Vector3()));
-    t.controls.update();
+    frameCamera(t.camera, t.controls, info.object);
 
     const layout = analyzeUv(info.object);
     setTriangles(layout.triangles);
@@ -326,7 +385,85 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     onUvLayout(layout, info.flipY);
     t.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vs.model, custom]);
+  }, [vs.model, custom, gameModel]);
+
+  // ---------- modèles du jeu : recherche automatique selon la texture ouverte ----------
+
+  useEffect(() => {
+    if (!effectiveAssetsDir) {
+      setMatches([]);
+      setGameStatus("");
+      return;
+    }
+    let cancelled = false;
+    setGameStatus("Recherche du modèle du jeu…");
+    findGameModels(effectiveAssetsDir, doc.name)
+      .then((list) => {
+        if (cancelled) return;
+        setMatches(list);
+        setMatchIdx(0);
+        if (list.length) {
+          setGameStatus(`Modèle du jeu : ${list[0].meshName}`);
+          if (vs.autoGame) set({ model: "game" });
+        } else {
+          setGameStatus("Aucun modèle du jeu trouvé pour cette texture");
+          setGameModel(null);
+          if (vs.model === "game") set({ model: DEFAULTS.model });
+        }
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setMatches([]);
+        setGameStatus(assetsDir ? `Export AssetRipper illisible : ${e}` : "");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.name, effectiveAssetsDir, indexVersion]);
+
+  useEffect(() => {
+    const match = matches[matchIdx];
+    if (vs.model !== "game" || !match) return;
+    let cancelled = false;
+    readFile(match.meshPath)
+      .then((bytes) => loadModel(bytes.slice().buffer as ArrayBuffer, match.meshPath))
+      .then((m) => {
+        if (cancelled) return;
+        m.object.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.userData.slot = match.slot;
+        });
+        m.name = `${match.meshName} (jeu)`;
+        setGameModel(m);
+      })
+      .catch((e) => !cancelled && notify(`Modèle du jeu illisible : ${e instanceof Error ? e.message : e}`, "error"));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs.model, matches, matchIdx]);
+
+  const chooseAssetsDir = async () => {
+    const dir = await openDialog({ directory: true, title: "Dossier d'export AssetRipper", defaultPath: effectiveAssetsDir ?? undefined });
+    if (typeof dir !== "string") return;
+    saveAssetsDir(dir);
+    setAssetsDirState(dir);
+    reindex(dir);
+  };
+
+  const reindex = async (dir = effectiveAssetsDir) => {
+    if (!dir) return;
+    setIndexing(true);
+    try {
+      const st = await indexGameAssets(dir);
+      notify(`Index du jeu : ${st.meshes} modèles, ${st.materials} matériaux, ${st.textures} textures, ${st.links} liens.`);
+      setIndexVersion((v) => v + 1);
+    } catch (e) {
+      notify(`Indexation impossible : ${e}`, "error");
+    } finally {
+      setIndexing(false);
+    }
+  };
 
   useEffect(() => () => onUvLayout(null, true), [onUvLayout]);
 
@@ -516,11 +653,9 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
   };
 
   const resetCamera = () => {
-    const t = three.current!;
-    t.camera.position.set(0.6, 0.5, 2.4);
-    if (t.model) t.controls.target.copy(new THREE.Box3().setFromObject(t.model.object).getCenter(new THREE.Vector3()));
-    t.controls.update();
-    t.requestRender();
+    const t = three.current;
+    if (t) frameCamera(t.camera, t.controls, t.model?.object ?? null);
+    t?.requestRender();
   };
 
   const range = (key: keyof ViewerSettings, label: string, min: number, max: number, step = 1, unit = "") => (
@@ -542,6 +677,11 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
     <div className="viewer3d">
       <div className="v3d-bar">
         <select value={vs.model.startsWith("mod:") ? "custom" : vs.model} onChange={(e) => set({ model: e.target.value })} title="Modèle">
+          <optgroup label="Jeu">
+            <option value="game" disabled={!matches.length}>
+              {matches.length ? `Modèle du jeu (${matches[0].meshName})` : "Modèle du jeu (aucun trouvé)"}
+            </option>
+          </optgroup>
           <optgroup label="Formes intégrées">
             {BUILTIN_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
@@ -560,7 +700,17 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
           )}
           {custom && <option value="custom">Importé : {custom.name}</option>}
         </select>
-        <button onClick={() => fileRef.current?.click()} title="Importer un modèle OBJ, GLB, GLTF ou FBX">Importer…</button>
+        {vs.model === "game" && matches.length > 1 && (
+          <select value={matchIdx} onChange={(e) => setMatchIdx(Number(e.target.value))} title="Autres modèles du jeu qui utilisent cette texture">
+            {matches.map((m, i) => (
+              <option key={i} value={i}>
+                {m.meshName} · emplacement {m.slot + 1}
+                {m.uses > 1 ? ` · ${m.uses} usages` : ""}
+              </option>
+            ))}
+          </select>
+        )}
+        <button onClick={() => fileRef.current?.click()} title="Importer un modèle OBJ, GLB, GLTF, FBX ou un mesh Unity .asset">Importer…</button>
         <button className={vs.paint ? "active-btn" : ""} onClick={() => set({ paint: !vs.paint })} title="Peindre sur le modèle avec l'outil actif (clic droit pour tourner)">
           🖌 Peindre
         </button>
@@ -570,7 +720,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
         <button className={panel === "uv" ? "active-btn" : ""} onClick={() => setPanel(panel === "uv" ? null : "uv")}>UV</button>
         <button onClick={resetCamera} title="Recadrer">⌖</button>
         <button onClick={screenshot} title="Capture PNG">📷</button>
-        <input ref={fileRef} type="file" accept=".obj,.glb,.gltf,.fbx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importModel(f); }} />
+        <input ref={fileRef} type="file" accept=".obj,.glb,.gltf,.fbx,.asset" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importModel(f); }} />
         <input ref={hdrRef} type="file" accept=".hdr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importHdr(f); }} />
       </div>
       <div className="v3d-body">
@@ -584,12 +734,23 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, onPickCol
         onContextMenu={(e) => e.preventDefault()}
       />
       {vs.paint && !PAINTABLE.includes(tool) && <div className="v3d-hint">Choisis un pinceau, la gomme, le clone, le flou, le remplissage… pour peindre en 3D.</div>}
-      <div className="v3d-info">{triangles.toLocaleString("fr-FR")} triangles{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
+      <div className="v3d-info">{gameStatus ? `${gameStatus} · ` : ""}{triangles.toLocaleString("fr-FR")} triangles{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
 
       {panel && (
         <div className="v3d-panel">
           {panel === "scene" && (
             <>
+              <h3>Modèles du jeu</h3>
+              <p className="muted small" title={effectiveAssetsDir ?? ""}>
+                {effectiveAssetsDir ? `Export AssetRipper : ${effectiveAssetsDir}` : "Indique le dossier exporté par AssetRipper."}
+              </p>
+              <div className="btn-grid">
+                <button onClick={chooseAssetsDir}>Choisir le dossier…</button>
+                <button onClick={() => reindex()} disabled={!effectiveAssetsDir || indexing}>
+                  {indexing ? "Indexation…" : "Réindexer"}
+                </button>
+              </div>
+              {check("autoGame", "Prendre automatiquement le modèle du jeu")}
               <h3>Environnement</h3>
               <select value={vs.env} onChange={(e) => set({ env: e.target.value as ViewerSettings["env"] })}>
                 <option value="studio">Studio (HDR intégré)</option>
