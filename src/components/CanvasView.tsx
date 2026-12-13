@@ -338,6 +338,7 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       <div className="canvas-info">
         {doc.width} × {doc.height} px · {Math.round(zoom * 100)} %{doc.editingMask ? " · édition du masque" : ""}
         {doc.selection ? " · sélection active" : ""}
+        {doc.wandTolerance !== null ? ` · tolérance ${doc.wandTolerance}` : ""}
       </div>
     </div>
   );

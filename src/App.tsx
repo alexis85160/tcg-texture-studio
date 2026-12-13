@@ -293,7 +293,15 @@ export default function App() {
 
   useEffect(() => {
     if (!doc) return;
-    return doc.subscribe(rerender);
+    return doc.subscribe(() => {
+      // Tolérance réglée en glissant avec la baguette : on la garde dans les options.
+      if (doc.lastWandTolerance !== null) {
+        const tolerance = doc.lastWandTolerance;
+        doc.lastWandTolerance = null;
+        setToolSettings((ts) => ({ ...ts, tolerance }));
+      }
+      rerender();
+    });
   }, [doc]);
 
   const autosavePath = useCallback(
@@ -619,11 +627,20 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || modalOpen) return;
+      if (modalOpen) return;
+      // Seuls les vrais champs de texte gardent leurs raccourcis (Ctrl+Z du texte, etc.).
+      // Curseurs, cases à cocher, couleurs et listes ne bloquent plus les raccourcis.
+      const textTypes = ["text", "search", "number", "email", "url", "password", ""];
+      const isTextField =
+        t.tagName === "TEXTAREA" || t.isContentEditable || (t.tagName === "INPUT" && textTypes.includes((t as HTMLInputElement).type));
+      if (isTextField) return;
+      if (t.tagName === "SELECT" && !(e.ctrlKey || e.metaKey)) return;
       const k = e.key.toLowerCase();
       if (e.ctrlKey || e.metaKey) {
-        if (k === "z" && !e.shiftKey) doc?.undo();
+        if (k === "z" && !e.shiftKey && !e.altKey) doc?.undo();
         else if (k === "y" || (k === "z" && e.shiftKey)) doc?.redo();
+        // Ctrl+Alt+Z : comme dans Photoshop, une étape en arrière de plus.
+        else if (k === "z" && e.altKey) doc?.undo();
         else if (k === "s" && e.shiftKey) saveProject(true);
         else if (k === "s" && e.altKey) saveProject(false);
         else if (k === "s") save();
@@ -809,6 +826,19 @@ export default function App() {
           onClick: () => doc?.featherSelection(r),
           disabled: !doc?.selection,
         })),
+        { separator: true },
+        {
+          label: "Agrandir",
+          disabled: !doc?.selection,
+          submenu: [1, 2, 5, 10, 20].map((r) => ({ label: `${r} px`, onClick: () => doc?.modifySelection("grow", r) })),
+        },
+        {
+          label: "Réduire",
+          disabled: !doc?.selection,
+          submenu: [1, 2, 5, 10, 20].map((r) => ({ label: `${r} px`, onClick: () => doc?.modifySelection("shrink", r) })),
+        },
+        { label: "Lisser les bords", onClick: () => doc?.modifySelection("smooth", 3), disabled: !doc?.selection },
+        { label: "Boucher les trous", onClick: () => doc?.modifySelection("fill"), disabled: !doc?.selection },
         { separator: true },
         { label: "Copier", shortcut: "Ctrl+C", onClick: () => doc?.copy(), disabled: !doc },
         { label: "Couper", shortcut: "Ctrl+X", onClick: () => doc?.copy(true), disabled: !doc },

@@ -8,6 +8,10 @@
 // coûte que la mémoire de ce qui a changé. Le nombre d'étapes n'est pas limité.
 
 import {
+  morphMask,
+  WandSource,
+  wandMask,
+  type WandMode,
   borrow,
   cloneCanvas,
   ctx2d,
@@ -81,6 +85,12 @@ export interface ToolSettings {
   feather: number;
   selectionMode: SelectionMode;
   stampScale: number;
+  /** Baguette magique : façon de comparer les couleurs. */
+  wandMode?: WandMode;
+  wandSample?: number;
+  wandDiagonal?: boolean;
+  wandAntialias?: boolean;
+  wandFillHoles?: boolean;
 }
 
 export interface Modifiers {
@@ -163,6 +173,8 @@ interface Gesture {
   source?: HTMLCanvasElement;
   float?: { base: HTMLCanvasElement; piece: HTMLCanvasElement; selection: HTMLCanvasElement | null };
   timer?: number;
+  /** Baguette magique : glisser pour régler la tolérance en direct. */
+  wand?: { src: WandSource; sx: number; sy: number; before: ImageData | null; tol: number; mask: HTMLCanvasElement | null };
 }
 
 let nextId = 1;
@@ -884,6 +896,26 @@ export class EditorDocument {
   }
 
   /** Remplace ou combine la sélection avec un nouveau masque. */
+  /** Résultat de la combinaison d'un masque avec une sélection (sans l'appliquer). */
+  private combinedSelection(mask: HTMLCanvasElement, mode: SelectionMode, feather: number, base: ImageData | null): HTMLCanvasElement | null {
+    let result = mask;
+    if (feather > 0) {
+      result = makeCanvas(this.width, this.height);
+      const r = ctx2d(result);
+      r.filter = `blur(${feather}px)`;
+      r.drawImage(mask, 0, 0);
+      r.filter = "none";
+    }
+    if (mode === "replace") return result;
+    if (!base) return mode === "add" ? result : null;
+    const merged = makeCanvas(this.width, this.height);
+    const m = ctx2d(merged);
+    m.putImageData(base, 0, 0);
+    m.globalCompositeOperation = mode === "add" ? "source-over" : mode === "subtract" ? "destination-out" : "destination-in";
+    m.drawImage(result, 0, 0);
+    return merged;
+  }
+
   private combineSelection(mask: HTMLCanvasElement, mode: SelectionMode, feather: number, label: string) {
     let result = mask;
     if (feather > 0) {
@@ -1360,7 +1392,7 @@ export class EditorDocument {
       distance: 0,
     };
 
-    if (tool === "wand") return this.magicWand(x, y, s, m);
+    if (tool === "wand") return this.magicWand(x, y, s, base);
     if (tool === "polyLasso" || tool === "polygon") {
       if (this.addPolyPoint(x, y) === "close") this.finishPoly(tool, s, m);
       return;
@@ -1453,6 +1485,17 @@ export class EditorDocument {
     const { start } = g;
     let ex = x;
     let ey = y;
+
+    if (g.wand) {
+      // Glisser à droite augmente la tolérance, à gauche la diminue.
+      const dx = x - start.x;
+      const tol = Math.max(0, Math.min(255, g.settings.tolerance + (dx * 255) / Math.max(64, this.width * 0.5)));
+      if (Math.abs(tol - g.wand.tol) >= 1) {
+        g.wand.tol = tol;
+        this.wandPreview(g);
+      }
+      return;
+    }
 
     switch (tool) {
       case "brush":
@@ -1552,6 +1595,17 @@ export class EditorDocument {
     const overlay = this.overlay;
     this.gesture = null;
     this.overlay = null;
+
+    if (g.wand) {
+      // On repart de la sélection d'avant pour n'avoir qu'une étape d'historique.
+      const w = g.wand;
+      this.wandTolerance = null;
+      this.lastWandTolerance = Math.round(w.tol);
+      const result = this.combinedSelection(w.mask!, this.selectionModeFrom(g.settings, g.mods), g.settings.feather, w.before);
+      this.setSelectionVersion(result && !isMaskEmpty(result) ? ctx2d(result).getImageData(0, 0, this.width, this.height) : null);
+      this.commit(`Baguette magique (tolérance ${Math.round(w.tol)})`);
+      return;
+    }
 
     if (tool === "selRect" || tool === "selEllipse" || tool === "lasso") {
       const mode = this.selectionModeFrom(g.settings, g.mods);
@@ -1834,15 +1888,58 @@ export class EditorDocument {
     this.commitPixels(n, "Texte");
   }
 
-  private magicWand(x: number, y: number, s: ToolSettings, m: Modifiers) {
+  /** Tolérance en cours pendant un glisser de baguette magique (affichée à l'écran). */
+  wandTolerance: number | null = null;
+  /** Dernière tolérance choisie en glissant (reprise dans les options de l'outil). */
+  lastWandTolerance: number | null = null;
+
+  private wandOptions(s: ToolSettings, tol: number) {
+    return {
+      tolerance: tol,
+      mode: s.wandMode ?? "lab",
+      sample: s.wandSample ?? 1,
+      contiguous: s.contiguous,
+      diagonal: s.wandDiagonal ?? false,
+      antialias: s.wandAntialias ?? true,
+      fillHoles: s.wandFillHoles ?? false,
+    };
+  }
+
+  /** Calcule la sélection de la baguette, sans l'enregistrer dans l'historique. */
+  private wandPreview(g: Gesture) {
+    const w = g.wand!;
+    w.mask = wandMask(w.src, w.sx, w.sy, this.wandOptions(g.settings, w.tol));
+    const result = this.combinedSelection(w.mask, this.selectionModeFrom(g.settings, g.mods), g.settings.feather, w.before);
+    this.setSelectionVersion(result && !isMaskEmpty(result) ? ctx2d(result).getImageData(0, 0, this.width, this.height) : null);
+    this.wandTolerance = Math.round(w.tol);
+    this.emit();
+  }
+
+  private magicWand(x: number, y: number, s: ToolSettings, g: Gesture) {
     const sx = Math.floor(x);
     const sy = Math.floor(y);
     if (sx < 0 || sy < 0 || sx >= this.width || sy >= this.height) return;
     const n = this.active;
     const source = s.sampleAll || !n || n.type !== "layer" ? this.flatten() : n.canvas;
-    const mask = floodMask(ctx2d(source).getImageData(0, 0, this.width, this.height), sx, sy, s.tolerance, s.contiguous);
-    this.combineSelection(mask, this.selectionModeFrom(s, m), s.feather, "Baguette magique");
+    const before = this.selection ? ctx2d(this.selection).getImageData(0, 0, this.width, this.height) : null;
+    g.wand = { src: new WandSource(ctx2d(source).getImageData(0, 0, this.width, this.height)), sx, sy, before, tol: s.tolerance, mask: null };
+    this.gesture = g;
+    this.wandPreview(g);
   }
+
+  // ---------- commandes de sélection avancées ----------
+
+  /** Agrandit, réduit, lisse la sélection, ou bouche ses trous. */
+  modifySelection(op: "grow" | "shrink" | "smooth" | "fill", radius = 2) {
+    if (!this.selection) return;
+    const result = morphMask(this.selection, op, radius);
+    const labels = { grow: "Agrandir la sélection", shrink: "Réduire la sélection", smooth: "Lisser la sélection", fill: "Boucher les trous" };
+    this.setSelectionVersion(isMaskEmpty(result) ? null : ctx2d(result).getImageData(0, 0, this.width, this.height));
+    this.commit(labels[op]);
+  }
+
+
+
 
   // ---------- polygone et lasso polygonal ----------
 

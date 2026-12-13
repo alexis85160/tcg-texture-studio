@@ -142,7 +142,57 @@ export function ToolOptions({ tool, settings: s, set, doc, onLoadStamp }: Option
         <Slider label="Intensité" value={pct(s.strength)} min={1} max={100} unit=" %" onChange={(v) => set({ strength: v / 100 })} />
       )}
 
-      {(tool === "fill" || tool === "wand") && (
+      {tool === "wand" && (
+        <>
+          <Slider label="Tolérance" value={s.tolerance} min={0} max={255} onChange={(v) => set({ tolerance: v })} />
+          <p className="muted small">Astuce : clique puis glisse à droite ou à gauche pour régler la tolérance en direct.</p>
+          <label className="field">
+            <span>Comparer</span>
+            <select value={s.wandMode ?? "lab"} onChange={(e) => set({ wandMode: e.target.value as ToolSettings["wandMode"] })}>
+              <option value="lab">Couleur perçue (recommandé)</option>
+              <option value="rgb">Couleur RVB</option>
+              <option value="hue">Teinte seulement</option>
+              <option value="luma">Luminosité seulement</option>
+              <option value="alpha">Transparence seulement</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Échantillon</span>
+            <select value={s.wandSample ?? 1} onChange={(e) => set({ wandSample: Number(e.target.value) })}>
+              <option value={1}>Point (1 px)</option>
+              <option value={3}>Moyenne 3 × 3</option>
+              <option value={5}>Moyenne 5 × 5</option>
+              <option value={11}>Moyenne 11 × 11</option>
+              <option value={31}>Moyenne 31 × 31</option>
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.contiguous} onChange={(e) => set({ contiguous: e.target.checked })} /> Pixels contigus
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.wandDiagonal ?? false} disabled={!s.contiguous} onChange={(e) => set({ wandDiagonal: e.target.checked })} /> Passer
+            aussi par les diagonales
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.wandAntialias ?? true} onChange={(e) => set({ wandAntialias: e.target.checked })} /> Bords lissés
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.wandFillHoles ?? false} onChange={(e) => set({ wandFillHoles: e.target.checked })} /> Boucher les trous
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.sampleAll} onChange={(e) => set({ sampleAll: e.target.checked })} /> Échantillonner tous les calques
+          </label>
+          {doc?.selection && (
+            <div className="btn-grid">
+              <button onClick={() => doc.modifySelection("grow", 2)}>Agrandir 2 px</button>
+              <button onClick={() => doc.modifySelection("shrink", 2)}>Réduire 2 px</button>
+              <button onClick={() => doc.modifySelection("smooth", 3)}>Lisser</button>
+              <button onClick={() => doc.modifySelection("fill")}>Boucher les trous</button>
+            </div>
+          )}
+        </>
+      )}
+      {tool === "fill" && (
         <>
           <Slider label="Tolérance" value={s.tolerance} min={0} max={255} onChange={(v) => set({ tolerance: v })} />
           <label className="check">
