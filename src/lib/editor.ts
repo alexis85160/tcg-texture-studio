@@ -910,6 +910,65 @@ export class EditorDocument {
     this.commitPixels(target.node, "Réglages de couleur");
   }
 
+  // ---------- API des plugins ----------
+
+  /** Pixels du calque actif (ou de son masque en cours d'édition). */
+  pluginPixels(): ImageData | null {
+    const n = this.active;
+    if (!n) return null;
+    const canvas = this.editingMask && n.mask ? n.mask : n.type === "layer" ? n.canvas : null;
+    return canvas ? ctx2d(canvas).getImageData(0, 0, this.width, this.height) : null;
+  }
+
+  /** Image complète, tous calques visibles fusionnés. */
+  pluginComposite(): ImageData {
+    return ctx2d(this.flatten()).getImageData(0, 0, this.width, this.height);
+  }
+
+  /** Sélection en niveaux de gris (alpha = 255 dans la sélection), ou null. */
+  pluginSelection(): ImageData | null {
+    return this.selection ? ctx2d(this.selection).getImageData(0, 0, this.width, this.height) : null;
+  }
+
+  /** Remplace les pixels du calque actif (limités à la sélection s'il y en a une). Annulable. */
+  pluginSetPixels(data: ImageData, label: string) {
+    const target = this.paintTarget();
+    if (!target) return false;
+    if (data.width !== this.width || data.height !== this.height) {
+      this.fail(`Image de ${data.width}×${data.height} : le document fait ${this.width}×${this.height}.`);
+      return false;
+    }
+    const s = ctx2d(this.scratch);
+    s.clearRect(0, 0, this.width, this.height);
+    s.putImageData(data, 0, 0);
+    const c = ctx2d(target.canvas);
+    if (this.selection) {
+      s.globalCompositeOperation = "destination-in";
+      s.drawImage(this.selection, 0, 0);
+      s.globalCompositeOperation = "source-over";
+      c.globalCompositeOperation = "destination-out";
+      c.drawImage(this.selection, 0, 0);
+      c.globalCompositeOperation = "source-over";
+    } else c.clearRect(0, 0, this.width, this.height);
+    c.drawImage(this.scratch, 0, 0);
+    this.commitPixels(target.node, label);
+    return true;
+  }
+
+  /** Ajoute un calque au-dessus du calque actif (image redimensionnée si besoin). Annulable. */
+  pluginAddLayer(data: ImageData, name: string) {
+    const n = this.makeNode("layer", name);
+    const c = ctx2d(n.canvas);
+    if (data.width === this.width && data.height === this.height) c.putImageData(data, 0, 0);
+    else {
+      const tmp = makeCanvas(data.width, data.height);
+      ctx2d(tmp).putImageData(data, 0, 0);
+      c.drawImage(tmp, 0, 0, this.width, this.height);
+    }
+    this.insertAboveActive(n);
+    this.commitPixels(n, name);
+  }
+
   // ---------- sélection ----------
 
   private setSelectionVersion(v: ImageData | null) {

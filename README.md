@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.24.0)
+## Ce que fait la version actuelle (0.25.0)
+
+**Plugins (0.25, phase 12)**
+
+- Nouveau menu **Plugins** : des filtres (avec réglages, aperçu en direct et avant / après) et
+  des commandes ajoutés par des plugins JavaScript, annulables avec Ctrl+Z.
+- Un plugin = un dossier `plugins/MonPlugin/` avec `plugin.json` et `main.js`. Chaque plugin
+  tourne à part (Web Worker), sans accès aux fichiers ni à Internet.
+- **Gestionnaire de plugins** : activer / désactiver, erreurs avec le numéro de ligne, journal,
+  dossier, « Créer un plugin » (modèle prêt à modifier) et « Recharger ».
+- Plugin d'exemple fourni : Pixel art, Vignette, Effet BD, Inverser les couleurs, Cadre doré,
+  Statistiques de la texture. Guide : [docs/PLUGINS.md](docs/PLUGINS.md).
 
 **Nouveaux paramètres (0.24)**
 

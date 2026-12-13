@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.25.0",
+    title: "Plugins",
+    items: [
+      "Nouveau menu Plugins : filtres avec réglages et aperçu, et commandes ajoutés par des plugins JavaScript.",
+      "Gestionnaire de plugins : activer, désactiver, voir les erreurs et créer ton propre plugin en un clic.",
+      "Plugin d'exemple fourni : Pixel art, Vignette, Effet BD, Inverser les couleurs, Cadre doré, Statistiques.",
+    ],
+  },
+  {
     version: "0.24.0",
     title: "Paramètres tout neufs",
     items: [

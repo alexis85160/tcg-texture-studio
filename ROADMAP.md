@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.24.0.
+Mise à jour : 13 décembre 2026, version 0.25.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -19,7 +19,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 9 | Gestionnaire de mods | ✅ terminée (sauf les .rar) |
 | 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
 | 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
-| 12 | Plugins | ⏳ pas commencée |
+| 12 | Plugins | ✅ terminée (JavaScript ; Lua, C# et Python écartés) |
 | 13 | Scripting | 🔨 commencée |
 | 14 | Performances | 🔨 commencée |
 | 15 | Fonctionnalités « Ultimate » | 🔨 commencée |
@@ -140,15 +140,17 @@ Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli pas
 | Travail à plusieurs en direct, commentaires | ⏳ serveur nécessaire |
 | Versionning, historique, rollback | 🔨 en local seulement : historique d'annulation, sauvegardes de chaque fichier écrasé avec restauration ✅ |
 
-## Phase 12 : plugins ⏳ pas commencée
+## Phase 12 : plugins ✅
 
 | Élément | État |
 | --- | --- |
-| Dossier `Plugins/MonPlugin/plugin.json` | ⏳ |
-| SDK et API | ⏳ |
-| Plugins JavaScript / TypeScript | ⏳ |
-| Plugins Lua (interpréteur intégré) | ⏳ |
-| C# et Python (processus séparé, demandent .NET ou Python chez l'utilisateur) | ⏳ |
+| Dossier `Plugins/MonPlugin/plugin.json` | ✅ (0.25) |
+| SDK et API (filtres avec réglages et aperçu, commandes, calques, sélection, messages, journal) | ✅ (0.25) |
+| Plugins JavaScript (isolés dans un Web Worker, sans fichiers ni réseau) | ✅ (0.25) |
+| Gestionnaire (activer, erreurs avec ligne, journal, créer un plugin, recharger) | ✅ (0.25) |
+| Types pour l'autocomplétion (`ttsu.d.ts`) et guide `docs/PLUGINS.md` | ✅ (0.25) |
+| Plugins Lua (interpréteur intégré) | ⏳ écarté pour l'instant : JavaScript fait déjà tout, sans rien installer |
+| C# et Python (processus séparé, demandent .NET ou Python chez l'utilisateur) | ⏳ écarté pour l'instant, même raison |
 
 ## Phase 13 : scripting 🔨
 

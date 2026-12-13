@@ -2992,3 +2992,60 @@ button:has(> svg) {
 }
 .icon-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--line); }
 .checker-demo.canvas-stage { transform: none; left: auto; top: auto; }
+
+/* ---------- plugins ---------- */
+.plugin-list { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; }
+.plugin-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--panel-2);
+}
+.plugin-row.off { opacity: 0.6; }
+.plugin-icon { flex: none; margin-top: 1px; color: var(--muted); }
+.plugin-row.ready .plugin-icon { color: #3ddc97; }
+.plugin-row.error .plugin-icon { color: #ff6b6b; }
+.plugin-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.plugin-title { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.plugin-buttons { display: flex; gap: 4px; align-items: center; flex: none; }
+.plugin-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.chip-mini { font-size: 0.85em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+.chip-mini.filter { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.chip-mini.command { border-color: color-mix(in srgb, var(--accent-2) 60%, var(--line)); }
+.plugin-error {
+  color: #ff8b8b;
+  background: color-mix(in srgb, #ff4d4d 12%, transparent);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85em;
+  max-height: 140px;
+  overflow: auto;
+}
+.plugin-logs {
+  margin: 4px 0 0;
+  padding: 8px;
+  max-height: 160px;
+  overflow: auto;
+  background: var(--input);
+  border-radius: var(--radius);
+  font-size: 0.82em;
+  white-space: pre-wrap;
+}
+.plugin-new input { flex: 1; min-width: 200px; }
+.plugin-from { display: flex; align-items: center; gap: 6px; }
+.plugin-preview {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  max-height: 340px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.plugin-preview canvas { max-width: 100%; max-height: 340px; image-rendering: auto; }
+.small { font-size: 0.9em; }

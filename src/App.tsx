@@ -1,4 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { EXAMPLE_PLUGIN, NEW_PLUGIN, PLUGIN_TYPES, PluginHost, type PluginAction, type PluginHostApi } from "./lib/plugins";
+import { PluginFilterDialog, PluginManagerDialog } from "./components/PluginDialogs";
 import { type Language, mergeLanguages, parseLanguage, setLanguage, systemLanguage, tr, translationTemplate } from "./lib/i18n";
 import { Moon, Redo2, RefreshCw, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -135,7 +137,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -439,6 +441,8 @@ export default function App() {
       setBootStatus("Chargement des thèmes…");
       await reloadThemes();
       await reloadLanguages();
+      setBootStatus("Chargement des plugins…");
+      await reloadPlugins();
       setBootStatus("Recherche du mod TextureReplacer…");
       const ok = await connectMod(modPath || DEFAULT_MOD_PATH);
       setBootStatus("Recherche de travail non enregistré…");
@@ -555,6 +559,95 @@ export default function App() {
   // Demande confirmation avant de fermer la fenêtre avec du travail non enregistré.
   const docRef = useRef(doc);
   docRef.current = doc;
+
+  // ---------- plugins ----------
+  const pluginApi = useRef<PluginHostApi | null>(null);
+  pluginApi.current = {
+    info: () => {
+      const d = docRef.current;
+      return d
+        ? { name: d.name, width: d.width, height: d.height, textureName: d.filePath ? baseName(d.filePath) : null, layer: d.active?.name ?? null, hasSelection: !!d.selection }
+        : null;
+    },
+    pixels: () => docRef.current?.pluginPixels() ?? null,
+    composite: () => docRef.current?.pluginComposite() ?? null,
+    selection: () => docRef.current?.pluginSelection() ?? null,
+    setPixels: (img, label) => {
+      const d = docRef.current;
+      if (!d) throw new Error("Aucune texture ouverte.");
+      return d.pluginSetPixels(img, label);
+    },
+    addLayer: (img, name) => {
+      const d = docRef.current;
+      if (!d) throw new Error("Aucune texture ouverte.");
+      d.pluginAddLayer(img, name);
+    },
+    notify: (text, kind) => notify(text, kind),
+  };
+  const pluginHost = useMemo(() => new PluginHost(() => pluginApi.current!), []);
+  const [pluginActions, setPluginActions] = useState<PluginAction[]>([]);
+  useEffect(() => pluginHost.subscribe(() => setPluginActions(pluginHost.actions)), [pluginHost]);
+  useEffect(() => () => pluginHost.stopAll(), [pluginHost]);
+  const [pluginFilter, setPluginFilter] = useState<{ action: PluginAction; source: ImageData } | null>(null);
+
+  /** Relit les plugins (et installe l'exemple et les types de l'API au premier lancement). */
+  const reloadPlugins = useCallback(async () => {
+    if (!isDesktop) return;
+    try {
+      const dir = await appDataDir("plugins");
+      pluginHost.dir = dir;
+      const enc = new TextEncoder();
+      await writeTexture(joinPath(dir, "ttsu.d.ts"), enc.encode(PLUGIN_TYPES), false);
+      if (!localStorage.getItem("ttsu.pluginsInit")) {
+        const ex = joinPath(dir, EXAMPLE_PLUGIN.manifest.id);
+        await writeTexture(joinPath(ex, "plugin.json"), enc.encode(JSON.stringify(EXAMPLE_PLUGIN.manifest, null, 2)), false);
+        await writeTexture(joinPath(ex, "main.js"), enc.encode(EXAMPLE_PLUGIN.code), false);
+        localStorage.setItem("ttsu.pluginsInit", "1");
+      }
+      await pluginHost.reload();
+      const broken = pluginHost.plugins.filter((p) => p.status === "error");
+      if (broken.length) notify(`Plugin en erreur : ${broken.map((p) => p.manifest.name).join(", ")} (Plugins › Gestionnaire de plugins).`, "warn");
+    } catch (e) {
+      notify(`Plugins indisponibles : ${e instanceof Error ? e.message : e}`, "error");
+    }
+  }, [pluginHost, notify]);
+
+  const createPlugin = useCallback(
+    async (name: string) => {
+      const id = name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "mon-plugin";
+      if (pluginHost.plugins.some((p) => p.manifest.id === id)) return notify(`Un plugin « ${id} » existe déjà.`, "error");
+      try {
+        const dir = joinPath(pluginHost.dir ?? (await appDataDir("plugins")), id);
+        const p = NEW_PLUGIN(id, name);
+        const enc = new TextEncoder();
+        await writeTexture(joinPath(dir, "plugin.json"), enc.encode(JSON.stringify(p.manifest, null, 2)), false);
+        await writeTexture(joinPath(dir, "main.js"), enc.encode(p.code), false);
+        await pluginHost.reload();
+        notify(`Plugin « ${name} » créé. Modifie main.js puis clique « Recharger ».`);
+        revealItemInDir(joinPath(dir, "main.js")).catch(() => {});
+      } catch (e) {
+        notify(`Création impossible : ${e instanceof Error ? e.message : e}`, "error");
+      }
+    },
+    [pluginHost, notify],
+  );
+
+  const runPluginAction = useCallback(
+    async (a: PluginAction) => {
+      if (a.kind === "filter") {
+        const src = docRef.current?.pluginPixels();
+        if (!src) return notify("Ouvre une texture et choisis un calque pour utiliser ce filtre.", "warn");
+        setPluginFilter({ action: a, source: src });
+        return;
+      }
+      try {
+        await pluginHost.runCommand(a);
+      } catch (e) {
+        notify(`${a.pluginName} : ${e instanceof Error ? e.message : e}`, "error");
+      }
+    },
+    [pluginHost, notify],
+  );
   useEffect(() => {
     if (!isDesktop) return;
     const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
@@ -1470,6 +1563,19 @@ export default function App() {
       ],
     },
     {
+      label: "Plugins",
+      items: [
+        ...pluginActions
+          .filter((a) => a.kind === "filter")
+          .map((a) => ({ label: `${a.label}…`, onClick: () => runPluginAction(a), disabled: !doc })),
+        ...(pluginActions.some((a) => a.kind === "filter") ? [{ separator: true as const }] : []),
+        ...pluginActions.filter((a) => a.kind === "command").map((a) => ({ label: a.label, onClick: () => runPluginAction(a) })),
+        ...(pluginActions.some((a) => a.kind === "command") ? [{ separator: true as const }] : []),
+        { label: "Gestionnaire de plugins…", onClick: () => setDialog("plugins") },
+        { label: "Recharger les plugins", onClick: () => reloadPlugins().then(() => notify("Plugins rechargés.")) },
+      ],
+    },
+    {
       label: "Outils",
       items: [
         { label: "Palette de commandes…", shortcut: "Ctrl+K", onClick: () => setPaletteOpen(true) },
@@ -1769,6 +1875,22 @@ export default function App() {
           onOpenBackups={() => setDialog("backups")}
           notify={notify}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "plugins" && (
+        <PluginManagerDialog host={pluginHost} onReload={() => reloadPlugins()} onCreate={createPlugin} onClose={() => setDialog(null)} />
+      )}
+      {pluginFilter && (
+        <PluginFilterDialog
+          host={pluginHost}
+          action={pluginFilter.action}
+          source={pluginFilter.source}
+          onClose={() => setPluginFilter(null)}
+          onApply={(img) => {
+            const ok = docRef.current?.pluginSetPixels(img, pluginFilter.action.label);
+            setPluginFilter(null);
+            if (ok) notify(`${pluginFilter.action.label} appliqué.`);
+          }}
         />
       )}
       {dialog === "themes" && (

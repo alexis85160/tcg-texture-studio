@@ -337,6 +337,53 @@ fn backups_dir(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 /// Dossier de données de l'appli (`autosave`, `backups`…), créé au besoin.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PluginSource {
+    /// Dossier du plugin.
+    dir: String,
+    /// Contenu de plugin.json.
+    manifest: String,
+    /// Code du fichier principal (vide en cas d'erreur).
+    code: String,
+    error: Option<String>,
+}
+
+/// Plugins installés : un dossier par plugin dans `plugins/`, avec `plugin.json` et le script principal.
+#[tauri::command]
+fn list_plugins(app: tauri::AppHandle) -> Result<Vec<PluginSource>, String> {
+    let root = app_dir(&app, "plugins")?;
+    let mut out = vec![];
+    let mut dirs: Vec<PathBuf> = fs::read_dir(&root)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let mf = dir.join("plugin.json");
+        if !mf.is_file() {
+            continue;
+        }
+        let manifest = fs::read_to_string(&mf).unwrap_or_default();
+        let main = serde_json::from_str::<serde_json::Value>(&manifest)
+            .ok()
+            .and_then(|v| v.get("main").and_then(|m| m.as_str()).map(|s| s.to_string()))
+            .unwrap_or_else(|| "main.js".into());
+        let (code, error) = if main.contains("..") {
+            (String::new(), Some("Chemin du script invalide.".to_string()))
+        } else {
+            match fs::read_to_string(dir.join(&main)) {
+                Ok(c) => (c, None),
+                Err(e) => (String::new(), Some(format!("{main} illisible : {e}"))),
+            }
+        };
+        out.push(PluginSource { dir: to_string(&dir), manifest, code, error });
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 fn app_data_dir(app: tauri::AppHandle, sub: String) -> Result<String, String> {
     if sub.contains("..") {
@@ -957,6 +1004,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             detect_game,
+            list_plugins,
             resolve_mod,
             list_textures,
             read_file,
