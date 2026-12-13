@@ -3,7 +3,28 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.14.0)
+## Ce que fait la version actuelle (0.15.0)
+
+**Générateur ultra complet (0.15)**
+
+- **16 templates** rangés par catégorie : carte, dos de carte, tapis de jeu, booster, pack scellé, box,
+  deck box, display, poster, bannière, enseigne, étiquette de prix, logo (fond transparent), étagère,
+  mur, sol. Nouveaux modèles 3D intégrés : deck box, tapis, enseigne, étiquette.
+- **Onglets** : Style, Textes, Illustration, Badges et décor, Faces, Presets.
+- **Style** : 12 styles (dont Cyber, Bonbon, Océan, Ténèbres), 3 couleurs avec harmonies automatiques
+  (complémentaire, analogue, triade, monochrome), 6 types de fond, 16 motifs (losanges, circuit,
+  écailles, confettis…) avec taille, opacité et angle, 5 finitions (dont paillettes) avec intensité.
+- **Textes** : 10 polices, 7 effets de titre (dégradé, métal, néon, feu, relief, contour, simple),
+  taille, position, majuscules, texte de carte sur plusieurs lignes.
+- **Illustration** : 7 formes (fenêtre, arrondie, cercle, losange, hexagone, arche, plein cadre),
+  zoom, décalage, ombre. Sans image, un emblème est dessiné aux couleurs du style.
+- **Badges** (nouveau, édition limitée, 1ère édition, nombre de cartes, rareté, prix, texte libre),
+  6 cadres (dont orné, techno, ampoules) et 7 décorations (étincelles, rayons, bokeh, vignette,
+  coins, lueur, grain).
+- **Faces** : choisis ce que reçoit chaque face du patron (face avant, dos, côté, dessus, uni, vide).
+- **Aperçu 3D** qui tourne tout seul sur le modèle, **Surprends-moi**, **6 variantes** en un clic
+  (au hasard ou en gardant tes couleurs), retour arrière, et **presets** enregistrés.
+- Jusqu'à 12 calques séparés et modifiables.
 
 **Générateurs (0.14, phase 5)**
 

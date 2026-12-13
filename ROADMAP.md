@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.14.0.
+Mise à jour : 13 décembre 2026, version 0.15.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -66,6 +66,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 - Styles (Classique, Néon, Holo, Feu, Glace, Nature, Luxe, Rétro), 3 couleurs, 12 motifs, finitions mate, brillante, foil, holographique. ✅
 - Résultat en calques séparés (Fond, Motif, Cadres, Illustration, Titre, Sous-titre, Reflet) à retoucher. ✅
 - Génération directe sur le patron d'un modèle du jeu affiché en 3D, l'original gardé en calque de référence. ✅
+- 0.15 : 16 templates (dos de carte, tapis, deck box, enseigne, étiquette de prix, logo en plus), 12 styles, 16 motifs réglables, 6 fonds, 5 finitions, 10 polices, 7 effets de titre, 7 formes d'illustration, badges, cadres, décorations, rôle de chaque face, aperçu 3D, variantes, Surprends-moi, presets. ✅
 
 ## Phase 6 : IA ⚠️ pas commencée
 

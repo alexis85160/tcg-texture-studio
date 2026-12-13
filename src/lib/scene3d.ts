@@ -30,6 +30,10 @@ export const BUILTIN_MODELS: { id: string; name: string }[] = [
   { id: "poster", name: "Poster" },
   { id: "table", name: "Table" },
   { id: "wall", name: "Mur" },
+  { id: "deckbox", name: "Deck box" },
+  { id: "playmat", name: "Tapis de jeu" },
+  { id: "sign", name: "Enseigne" },
+  { id: "pricetag", name: "Étiquette de prix" },
 ];
 
 /** Zone d'une face dans la texture (UV de 0 à 1, v = 0 en bas). */
@@ -199,6 +203,18 @@ export function builtinModel(id: string): ModelInfo {
         crossBox("Pied 3", 0.06, 0.72, 0.06, -0.75, 0.36, 0.4),
         crossBox("Pied 4", 0.06, 0.72, 0.06, 0.75, 0.36, 0.4),
       ];
+      break;
+    case "deckbox":
+      parts = [crossBox("Deck box", 0.36, 0.48, 0.3)];
+      break;
+    case "playmat":
+      parts = [planePart("Tapis", 2.4, 1.4)];
+      break;
+    case "sign":
+      parts = [crossBox("Enseigne", 2.4, 0.6, 0.08)];
+      break;
+    case "pricetag":
+      parts = [planePart("Étiquette", 1, 0.5)];
       break;
     case "wall":
     default:

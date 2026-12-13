@@ -1785,3 +1785,247 @@ button:has(> svg) {
 .check.disabled {
   opacity: 0.5;
 }
+
+/* ---------- générateur 0.15 ---------- */
+.gen2 {
+  grid-template-columns: 118px minmax(0, 1fr) 320px;
+}
+.gen2 .gen-templates {
+  max-height: 68vh;
+}
+.gen-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.gen-group-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 2px 2px 0;
+}
+.gen-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gen-head .gen-desc {
+  flex: 1;
+}
+.gen-surprise {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #fff;
+  border: none !important;
+  background: linear-gradient(135deg, var(--accent), #c026d3) !important;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.gen-surprise:hover {
+  transform: translateY(-1px) rotate(-1deg);
+  filter: brightness(1.12);
+}
+.gen-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.gen-tabs button {
+  border: none !important;
+  background: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  padding: 6px 10px !important;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gen-tabs button.on {
+  color: var(--accent);
+  border-bottom-color: var(--accent) !important;
+}
+.gen-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 56vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  animation: fade-up 0.18s ease;
+}
+.gen-pane textarea {
+  resize: vertical;
+  font: inherit;
+}
+.gen-range {
+  display: grid;
+  grid-template-columns: 150px 1fr 54px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gen-range b {
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gen-range input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.gen-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border: 1px solid var(--line);
+}
+.gen-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gen-chips button {
+  padding: 3px 9px !important;
+  font-size: 12px;
+  border-radius: 99px !important;
+}
+.gen-chips button.on {
+  border-color: var(--accent) !important;
+  color: var(--accent);
+}
+.gen-chips.fonts button {
+  font-size: 13px;
+}
+.gen-badges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.gen-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.gen-badge.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.gen-decos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+.gen-faces {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gen-face {
+  display: grid;
+  grid-template-columns: 1fr 180px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.gen-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gen-preset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gen-preset .grow {
+  text-align: left;
+}
+.gen-view-switch {
+  display: flex;
+  gap: 2px;
+  align-self: flex-end;
+}
+.gen-view-switch button {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px !important;
+  font-size: 12px;
+}
+.gen-view-switch button.on {
+  color: var(--accent);
+  border-color: var(--accent) !important;
+}
+.gen-3d {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 46vh;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 18%, #1a1a24), #0a0a10 75%);
+  overflow: hidden;
+  cursor: grab;
+}
+.gen-3d canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+.gen2 .gen-preview canvas.checker {
+  max-height: 46vh;
+}
+.gen-variants-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gen-variants-head span {
+  flex: 1;
+}
+.gen-variants-head button {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px !important;
+  font-size: 11px;
+}
+.gen-variants {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+.gen-variant {
+  padding: 3px !important;
+  border-radius: 8px !important;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  animation: fade-up 0.2s ease;
+}
+.gen-variant:hover {
+  transform: scale(1.04);
+  border-color: var(--accent) !important;
+}
+.gen-variant canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  display: block;
+  border-radius: 5px;
+}
