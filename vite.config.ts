@@ -8,7 +8,7 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [react()],
   define: {
-    __APP_VERSION__: JSON.stringify("0.7.0"),
+    __APP_VERSION__: JSON.stringify("0.8.0"),
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

@@ -498,6 +498,44 @@ async fn list_game_textures(root: String) -> Result<Vec<game_assets::GameTexture
         .map_err(|e| e.to_string())?
 }
 
+/// Miniature PNG (côté max `size` px) mise en cache dans %APPDATA%\…\thumbs.
+/// Renvoie le chemin de la miniature, ou l'original s'il est déjà petit.
+#[tauri::command]
+async fn thumbnail(app: tauri::AppHandle, path: String, size: u32) -> Result<String, String> {
+    let dir = app_dir(&app, "thumbs")?;
+    tauri::async_runtime::spawn_blocking(move || make_thumbnail(&dir, &path, size.clamp(32, 512)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn make_thumbnail(dir: &Path, path: &str, size: u32) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    let meta = fs::metadata(path).map_err(|e| format!("{path} : {e}"))?;
+    let modified = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (path.to_lowercase(), modified, meta.len(), size).hash(&mut h);
+    let out = dir.join(format!("{:016x}.png", h.finish()));
+    if out.is_file() {
+        return Ok(to_string(&out));
+    }
+    let (w, ht) = image::image_dimensions(path).map_err(|e| e.to_string())?;
+    if w <= size && ht <= size {
+        return Ok(path.to_string());
+    }
+    let img = image::open(path).map_err(|e| e.to_string())?;
+    let small = img.resize(size, size, image::imageops::FilterType::Triangle);
+    let tmp = out.with_extension("tmp");
+    small.save_with_format(&tmp, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+    Ok(to_string(&out))
+}
+
+/// Dimensions d'une image sans la décoder entièrement.
+#[tauri::command]
+fn image_size(path: String) -> Result<(u32, u32), String> {
+    image::image_dimensions(&path).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -518,7 +556,9 @@ pub fn run() {
             file_exists,
             index_game_assets,
             find_game_models,
-            list_game_textures
+            list_game_textures,
+            thumbnail,
+            image_size
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

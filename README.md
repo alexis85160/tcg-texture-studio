@@ -3,7 +3,16 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.7.0)
+## Ce que fait la version actuelle (0.8.0)
+
+**Barre de titre et gestionnaire de textures (0.8)**
+
+- Plus de barre blanche Windows : la barre du haut est intégrée (logo, nom, version, menus, nom du
+  document, boutons Réduire / Agrandir / Fermer). On déplace la fenêtre en la tirant, double-clic pour agrandir.
+- Gestionnaire de textures : miniatures réduites et mises en cache (rapide même avec des textures 2048 px),
+  vue grille ou liste, taille des vignettes réglable, tri (nom, date, taille), favoris ★, familles de
+  textures dans l'onglet Jeu, menu clic droit (créer un projet, ouvrir la version du mod, voir l'original
+  dans le jeu, copier le nom, afficher dans l'Explorateur). Le panneau occupe toute la hauteur.
 
 **Nouveau projet depuis les textures du jeu (0.7)**
 

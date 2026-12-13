@@ -111,3 +111,6 @@ export interface GameTexture {
 
 /** Toutes les textures d'origine du jeu trouvées dans l'export AssetRipper. */
 export const listGameTextures = (root: string) => invoke<GameTexture[]>("list_game_textures", { root });
+
+/** Miniature mise en cache (chemin d'un PNG réduit, ou l'original s'il est déjà petit). */
+export const thumbnail = (path: string, size: number) => invoke<string>("thumbnail", { path, size });

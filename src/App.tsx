@@ -20,6 +20,7 @@ import { DockColumn, useDockLayout, type PanelDef } from "./components/Dock";
 import LayersPanel from "./components/LayersPanel";
 import MenuBar, { type Menu } from "./components/MenuBar";
 import Splash from "./components/Splash";
+import WindowControls from "./components/WindowControls";
 import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
@@ -936,12 +937,21 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand" title={`TCG Texture Studio Ultimate v${__APP_VERSION__}`}>
-          <img className="logo" src={logoUrl} alt="" draggable={false} />
-          <span className="brand-name">TTSU</span>
+      <header className="topbar titlebar" data-tauri-drag-region>
+        <div className="brand" data-tauri-drag-region title={`TCG Texture Studio Ultimate v${__APP_VERSION__}`}>
+          <img className="logo" src={logoUrl} alt="" draggable={false} data-tauri-drag-region />
+          <span className="brand-name" data-tauri-drag-region>TCG Texture Studio</span>
+          <span className="brand-ver" data-tauri-drag-region>v{__APP_VERSION__}</span>
         </div>
         <MenuBar menus={menus} />
+        <div className="title-center" data-tauri-drag-region>
+          {doc && (
+            <span className="title-doc" data-tauri-drag-region>
+              {doc.name}
+              {doc.dirty ? " •" : ""}
+            </span>
+          )}
+        </div>
         <div className="quick">
           <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
           <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
@@ -951,6 +961,7 @@ export default function App() {
             <Save size={15} /> Enregistrer dans le mod
           </button>
         </div>
+        <WindowControls />
         <input
           ref={stampRef}
           type="file"

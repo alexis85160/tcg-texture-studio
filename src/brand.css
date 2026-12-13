@@ -705,7 +705,7 @@ button:has(> svg) {
   justify-content: center;
   gap: 6px;
 }
-.game-card .thumb {
+.thumb-wrap {
   position: relative;
 }
 .game-card .card-new {
@@ -748,4 +748,271 @@ button:has(> svg) {
 .card-badges .badge.mod {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* ---------- barre de titre intégrée (fenêtre sans bordure Windows) ---------- */
+.topbar.titlebar {
+  height: 40px;
+  padding: 0 0 0 10px;
+  gap: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+  align-items: stretch;
+}
+.titlebar > * {
+  align-self: center;
+}
+.titlebar .brand {
+  gap: 8px;
+  padding-right: 4px;
+}
+.titlebar .brand .logo {
+  width: 28px;
+  height: 22px;
+}
+.titlebar .brand-name {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.brand-ver {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent-2) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent-2) 12%, transparent);
+}
+.title-center {
+  flex: 1;
+  min-width: 40px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.title-doc {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.titlebar .quick {
+  margin-left: 0;
+}
+.win-controls {
+  display: flex;
+  align-self: stretch !important;
+  margin-left: 4px;
+}
+.win-btn {
+  width: 46px;
+  height: 100%;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-shadow: none !important;
+  transition: background var(--t-fast, 0.12s);
+}
+.win-btn:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent) !important;
+}
+.win-btn.close:hover {
+  background: #e81123 !important;
+  color: #fff;
+}
+
+/* ---------- gestionnaire de textures ---------- */
+.tab-count {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-box .search {
+  width: 100%;
+  padding-left: 28px;
+  padding-right: 26px;
+}
+.search-box .search-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search-box .search-clear {
+  position: absolute;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+.browser-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.browser-tools .icon {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tools-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 4px;
+}
+.thumb-size {
+  flex: 1;
+  min-width: 40px;
+  margin-left: 6px;
+}
+.browser .texture-grid {
+  grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 110px), 1fr));
+  align-content: start;
+}
+.texture-card {
+  position: relative;
+}
+.card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.thumb.loading {
+  background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 8%, transparent) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: thumb-shimmer 1.2s linear infinite;
+}
+@keyframes thumb-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.fav-star {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.15s, transform 0.15s;
+  cursor: pointer;
+}
+.texture-card:hover .fav-star,
+.fav-star.on {
+  opacity: 1;
+}
+.fav-star.on {
+  color: #ffc83d;
+}
+.fav-star:hover {
+  transform: scale(1.15);
+}
+.texture-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+.texture-list .texture-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+.texture-list .thumb-wrap,
+.texture-list > .texture-card > .thumb {
+  width: 42px;
+  flex: none;
+}
+.texture-list .thumb {
+  width: 42px;
+  height: 42px;
+}
+.texture-list .card-text {
+  flex: 1;
+}
+.texture-list .card-text .tiny {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.texture-list .fav-star {
+  position: static;
+  background: transparent;
+  color: var(--muted);
+  flex: none;
+}
+.texture-list .fav-star.on {
+  color: #ffc83d;
+}
+.texture-list .card-new {
+  display: none;
+}
+.more-btn {
+  grid-column: 1 / -1;
+}
+.ctx-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 220px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  animation: ctx-in 0.12s ease-out;
+}
+@keyframes ctx-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+.ctx-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.ctx-menu button:hover {
+  background: color-mix(in srgb, var(--accent-2) 22%, transparent);
+}
+.ctx-icon {
+  display: inline-flex;
+  width: 14px;
+  color: var(--muted);
+}
+
+/* Le panneau extensible (Textures) prend toute la hauteur libre au lieu de la partager avec la zone de dépôt. */
+.dock:has(.dock-panel.grow) .dock-tail {
+  flex: 0 0 24px;
 }
