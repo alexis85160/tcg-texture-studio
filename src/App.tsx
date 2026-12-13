@@ -1,5 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { Moon, Redo2, Save, Settings as SettingsIcon, Sun, Undo2 } from "lucide-react";
+import { Moon, Redo2, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -25,9 +25,13 @@ import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
 import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
 import LibraryPanel from "./components/LibraryPanel";
+import { ModCheckDialog } from "./components/ModCheck";
+import CommandPalette from "./components/CommandPalette";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
   appDataDir,
+  assetsRootFor,
+  checkTextureName,
   deleteAppFile,
   fileExists,
   isDesktop,
@@ -39,6 +43,7 @@ import {
   writeTexture,
   type FileEntry,
   convertImage,
+  fileUrl,
   type GameTexture,
   type ModInfo,
   type TextureEntry,
@@ -108,10 +113,10 @@ const DEFAULT_TOOL_SETTINGS: ToolSettings = {
 interface Toast {
   id: number;
   text: string;
-  kind: "ok" | "error";
+  kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
 
@@ -171,6 +176,7 @@ export default function App() {
   const onUvLayout = useCallback((layout: UvLayout | null, flipY: boolean) => setUvLayout(layout ? { layout, flipY } : null), []);
 
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [browserTab, setBrowserTab] = useState<BrowserTab>("mod");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [autosaves, setAutosaves] = useState<FileEntry[]>([]);
@@ -184,7 +190,7 @@ export default function App() {
   const notify = useCallback((text: string, kind: Toast["kind"] = "ok") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 7000 : 3500);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "ok" ? 3500 : 8000);
   }, []);
 
   /** Lit les thèmes perso (fichiers JSON) depuis le dossier de l'appli. */
@@ -518,6 +524,66 @@ export default function App() {
     [settings.backups],
   );
 
+  // ---------- comparaison avec l'original du jeu ----------
+  const [compareOn, setCompareOn] = useState(false);
+  const [comparePos, setComparePos] = useState(0.5);
+  const [originalPath, setOriginalPath] = useState<string | null>(null);
+  const docKey = doc ? (doc.filePath ? baseName(doc.filePath) : doc.name) : "";
+  useEffect(() => {
+    setOriginalPath(null);
+    setCompareOn(false);
+    const root = assetsRootFor(mod?.gameDir);
+    if (!docKey || !root) return;
+    let live = true;
+    checkTextureName(root, docKey)
+      .then((c) => live && setOriginalPath(c.original))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [docKey, mod]);
+  const originalUrl = originalPath ? fileUrl(originalPath) : null;
+  const toggleCompare = useCallback(() => {
+    if (!originalPath) {
+      notify("Pas d'original du jeu pour cette texture (le nom doit être celui d'une texture du jeu).", "warn");
+      return;
+    }
+    setCompareOn((v) => !v);
+    setComparePos(0.5);
+  }, [originalPath, notify]);
+
+  /** Après l'enregistrement : prévient si le jeu ne connaît pas ce nom ou si la taille diffère. */
+  const warnIfMismatch = useCallback(
+    async (path: string, w: number, h: number) => {
+      const root = assetsRootFor(mod?.gameDir);
+      if (!root) return;
+      const name = baseName(path).replace(/\.png$/i, "");
+      try {
+        const c = await checkTextureName(root, name);
+        if (!c.known) {
+          notify(
+            `Attention : aucune texture du jeu ne s'appelle « ${name} », le mod l'ignorera.${
+              c.suggestions.length ? ` Vouliez-vous dire « ${c.suggestions[0]} » ?` : ""
+            } (Outils › Vérifier le mod)`,
+            "warn",
+          );
+        } else if (c.originalSize && (c.originalSize[0] !== w || c.originalSize[1] !== h)) {
+          const [ow, oh] = c.originalSize;
+          const deformed = Math.abs(w / h - ow / oh) > 0.01;
+          notify(
+            `Taille ${w}×${h} alors que l'original fait ${ow}×${oh}.${
+              deformed ? " Les proportions diffèrent : elle sera déformée en jeu." : ""
+            }`,
+            "warn",
+          );
+        }
+      } catch {
+        /* pas d'export du jeu : rien à comparer */
+      }
+    },
+    [mod, notify],
+  );
+
   /** Écrit la texture dans le mod (et met à jour le projet s'il existe). */
   const writeTo = useCallback(
     async (path: string) => {
@@ -533,11 +599,12 @@ export default function App() {
             : "Enregistré dans le mod. Appuie sur F5 dans le jeu pour voir le résultat.",
         );
         refreshTextures();
+        warnIfMismatch(path, doc.width, doc.height);
       } catch (e) {
         notify(`Échec de l'enregistrement : ${e}`, "error");
       }
     },
-    [doc, settings.backups, writeProject, dropAutosave, notify, refreshTextures],
+    [doc, settings.backups, writeProject, dropAutosave, notify, refreshTextures, warnIfMismatch],
   );
 
   const save = useCallback(() => {
@@ -667,7 +734,18 @@ export default function App() {
 
   // ---------- raccourcis clavier ----------
 
-  const modalOpen = dialog !== null || setupOpen || booting;
+  const modalOpen = dialog !== null || setupOpen || booting || paletteOpen;
+  // Ctrl+K : palette de commandes, même depuis un champ de texte.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && dialog === null && !setupOpen && !booting) {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dialog, setupOpen, booting]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -694,6 +772,10 @@ export default function App() {
         else if (k === "0") setFitSignal((n) => n + 1);
         else if (k === ",") setDialog("settings");
         else if (k === "l" && e.shiftKey) toggleLightDark();
+        else if (k === "c" && e.shiftKey) toggleCompare();
+        else if (k === "v" && e.shiftKey) {
+          if (mod) setDialog("check");
+        }
         else if (k === "a") doc?.selectAll();
         else if (k === "d") doc?.deselect();
         else if (k === "i" && e.shiftKey) doc?.invertSelection();
@@ -740,7 +822,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView]);
+  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView, mod, toggleCompare]);
 
   // ---------- panneaux du dock ----------
 
@@ -841,6 +923,7 @@ export default function App() {
       label: "Affichage",
       items: [
         { label: "Ajuster à la fenêtre", shortcut: "Ctrl+0", onClick: () => setFitSignal((n) => n + 1), disabled: !doc },
+        { label: "Comparer avec l'original du jeu", shortcut: "Ctrl+Maj+C", checked: compareOn && !!originalPath, onClick: toggleCompare, disabled: !doc },
         { separator: true },
         { label: "Vue 2D", shortcut: "F2", checked: view.mode === "2d", onClick: () => setView({ mode: "2d" }) },
         { label: "Vue 3D", shortcut: "F3", checked: view.mode === "3d", onClick: () => setView({ mode: "3d" }) },
@@ -941,7 +1024,12 @@ export default function App() {
     },
     {
       label: "Outils",
-      items: [{ label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") }],
+      items: [
+        { label: "Palette de commandes…", shortcut: "Ctrl+K", onClick: () => setPaletteOpen(true) },
+        { label: "Vérifier le mod…", shortcut: "Ctrl+Maj+V", onClick: () => (mod ? setDialog("check") : setSetupOpen(true)) },
+        { separator: true },
+        { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
+      ],
     },
   ];
 
@@ -976,6 +1064,17 @@ export default function App() {
           )}
         </div>
         <div className="quick">
+          <button className="quick-search" onClick={() => setPaletteOpen(true)} title="Palette de commandes (Ctrl+K)">
+            <Search size={14} />
+            <span>Rechercher</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          {doc && originalPath && (
+            <button className={compareOn ? "on" : ""} onClick={toggleCompare} title="Comparer avec l'original du jeu (Ctrl+Maj+C)">
+              <SplitSquareHorizontal size={16} />
+            </button>
+          )}
+          <button disabled={!mod} onClick={() => setDialog("check")} title="Vérifier le mod (Ctrl+Maj+V)"><ShieldCheck size={16} /></button>
           <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
           <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
           <button onClick={toggleLightDark} title="Basculer clair / sombre (Ctrl+Maj+L)">{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
@@ -1059,6 +1158,11 @@ export default function App() {
                     setZoom={setZoom}
                     guides={view.guides}
                     uv={uvLayout}
+                    compare={
+                      compareOn && originalUrl
+                        ? { url: originalUrl, pos: comparePos, setPos: setComparePos, onClose: () => setCompareOn(false) }
+                        : null
+                    }
                   />
                   </div>
                 )}
@@ -1205,6 +1309,23 @@ export default function App() {
           }}
         />
       )}
+      {dialog === "check" && mod && (
+        <ModCheckDialog
+          texturesDir={mod.texturesDir}
+          assetsRoot={assetsRootFor(mod.gameDir)}
+          notify={notify}
+          onChanged={refreshTextures}
+          onClose={() => setDialog(null)}
+          onOpen={(p) => {
+            setDialog(null);
+            openPath(p);
+          }}
+          onOpenOriginal={(p, name) => {
+            setDialog(null);
+            createFromGame({ name, path: p, size: 0, hasModel: false, models: [] });
+          }}
+        />
+      )}
       {dialog === "recovery" && (
         <RecoveryDialog
           items={autosaves}
@@ -1219,6 +1340,16 @@ export default function App() {
         />
       )}
 
+      {paletteOpen && (
+        <CommandPalette
+          menus={menus}
+          textures={textures}
+          gameRoot={assetsRootFor(mod?.gameDir)}
+          onOpenTexture={openTexture}
+          onOpenGame={createFromGame}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
       {booting && settings.splash && <Splash status={bootStatus} leaving={splashLeaving} />}
 
       <div className="toasts">

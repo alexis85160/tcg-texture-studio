@@ -419,6 +419,11 @@ impl Index {
         self.texture_files.iter().find(|(n, ..)| n.to_lowercase() == lower).map(|(_, p, ..)| p.as_str())
     }
 
+    /// (nom, chemin) de toutes les textures d'origine.
+    pub fn texture_names(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.texture_files.iter().map(|(n, p, ..)| (n.as_str(), p.as_str()))
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }

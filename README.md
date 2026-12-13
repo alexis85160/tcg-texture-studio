@@ -3,7 +3,21 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.10.0)
+## Ce que fait la version actuelle (0.11.0)
+
+**Vérification du mod, avant / après et palette de commandes (0.11)**
+
+- **Vérifier le mod** (Outils, Ctrl+Maj+V ou le bouton bouclier) : liste les textures que le jeu
+  ignorera ou affichera mal. Noms qui n'existent pas dans le jeu (avec les noms proches proposés et un
+  bouton pour renommer), tailles différentes de l'original (déformation si les proportions changent),
+  doublons dans plusieurs sous-dossiers, formats autres que PNG, fichiers vides ou abîmés.
+- À l'enregistrement, un avertissement s'affiche si le nom n'existe pas dans le jeu ou si la taille
+  diffère de l'original.
+- **Comparer avec l'original du jeu** (Affichage, Ctrl+Maj+C) : un rideau glissant montre l'original
+  à gauche et ta version à droite, directement sur l'image 2D.
+- **Palette de commandes** (Ctrl+K ou « Rechercher » dans la barre de titre) : toutes les actions des
+  menus, les textures du mod et celles du jeu dans une seule recherche. `>` pour les actions seules,
+  `@` pour le mod, `#` pour le jeu. Les derniers choix restent en haut.
 
 **Cartes du jeu en 3D (0.10)**
 
@@ -119,6 +133,8 @@
 | Ctrl+Alt+S / Ctrl+Maj+S | Enregistrer le projet / enregistrer le projet sous |
 | Ctrl+N / Ctrl+O / Ctrl+I | Nouveau projet / ouvrir / importer une image |
 | Ctrl+0 / Ctrl+, / Ctrl+Maj+L | Ajuster la vue / paramètres / basculer clair-sombre |
+| Ctrl+K | Palette de commandes (actions, textures du mod et du jeu) |
+| Ctrl+Maj+V / Ctrl+Maj+C | Vérifier le mod / comparer avec l'original du jeu |
 
 
 **3D (Phase 3)**

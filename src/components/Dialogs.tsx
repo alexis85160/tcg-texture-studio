@@ -6,7 +6,7 @@ import { ACCENTS, THEMES, type Settings } from "../lib/settings";
 import { fileUrl, listBackups, restoreBackup, deleteAppFile, type BackupEntry, type FileEntry } from "../lib/api";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
-function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose?: () => void }) {
+export function Modal({ title, children, onClose, wide }: { title: string; children: ReactNode; onClose?: () => void; wide?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose?.();
     window.addEventListener("keydown", onKey);
@@ -14,7 +14,7 @@ function Modal({ title, children, onClose }: { title: string; children: ReactNod
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className="modal">
+      <div className={wide ? "modal wide" : "modal"}>
         <h2>{title}</h2>
         {children}
       </div>

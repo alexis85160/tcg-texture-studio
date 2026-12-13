@@ -7,6 +7,7 @@
 mod game_assets;
 mod formats;
 mod game_cards;
+mod mod_check;
 
 use serde::Serialize;
 use std::fs;
@@ -671,6 +672,42 @@ fn image_size(path: String) -> Result<(u32, u32), String> {
     image::image_dimensions(&path).map_err(|e| e.to_string())
 }
 
+// ---------- vérification du mod ----------
+
+/// Vérifie tout le dossier de textures du mod. `root` (dossier AssetRipper) est
+/// facultatif : sans lui on ne contrôle que les formats et les doublons.
+#[tauri::command]
+async fn check_mod(textures_dir: String, root: Option<String>) -> Result<mod_check::Report, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(&textures_dir);
+        match root.filter(|r| !r.is_empty()) {
+            Some(r) => with_index(&r, false, |i| mod_check::check(&dir, Some(i)))?,
+            None => mod_check::check(&dir, None),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Le nom existe-t-il dans le jeu ? (utilisé à l'enregistrement)
+#[tauri::command]
+async fn check_texture_name(root: String, name: String) -> Result<mod_check::NameCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || with_index(&root, false, |i| mod_check::check_name(i, &name)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Renomme une texture du mod (uniquement à l'intérieur du dossier du mod).
+#[tauri::command]
+fn rename_texture(textures_dir: String, path: String, new_name: String) -> Result<String, String> {
+    let root = fs::canonicalize(&textures_dir).map_err(|e| e.to_string())?;
+    let file = fs::canonicalize(&path).map_err(|e| e.to_string())?;
+    if !file.starts_with(&root) || !file.is_file() {
+        return Err("Ce fichier n'est pas dans le dossier du mod.".into());
+    }
+    mod_check::rename_in_place(Path::new(&path), &new_name)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -698,7 +735,10 @@ pub fn run() {
             convert_image,
             library_list,
             library_add,
-            game_card_data
+            game_card_data,
+            check_mod,
+            check_texture_name,
+            rename_texture
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

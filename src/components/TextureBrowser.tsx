@@ -136,7 +136,7 @@ function pump() {
   }
 }
 
-function Thumb({ path, version }: { path: string; version?: number }) {
+export function Thumb({ path, version }: { path: string; version?: number }) {
   const key = `${path}|${version ?? 0}`;
   const [src, setSrc] = useState<string | null>(() => (isDesktop ? thumbCache.get(key) ?? null : fileUrl(path, version)));
   const ref = useRef<HTMLDivElement>(null);

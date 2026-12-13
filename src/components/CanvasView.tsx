@@ -22,6 +22,8 @@ interface Props {
   setZoom: (z: number) => void;
   guides?: Guides;
   uv?: { layout: UvLayout; flipY: boolean } | null;
+  /** Comparaison avant / après : URL de l'original du jeu et position du rideau (0–1). */
+  compare?: { url: string; pos: number; setPos: (p: number) => void; onClose: () => void } | null;
 }
 
 /** Convertit des segments UV en chemin SVG dans l'espace image. */
@@ -49,7 +51,7 @@ const CURSORS: Partial<Record<Tool, string>> = {
 const ROUND_TOOLS: Tool[] = ["brush", "eraser", "airbrush", "blur", "sharpen", "dodge", "burn", "clone"];
 const SELECTION: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
-export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom, guides, uv }: Props) {
+export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom, guides, uv, compare }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const antsRef = useRef<HTMLCanvasElement>(null);
@@ -177,6 +179,24 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     if (tool === "polygon" || tool === "polyLasso") doc.finishPoly(tool, settings, mods(e));
   };
 
+  // Rideau de comparaison : on le déplace sans peindre sur l'image.
+  const curtainDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    const stage = (e.currentTarget as HTMLElement).parentElement!;
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const r = stage.getBoundingClientRect();
+      compare?.setPos(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)));
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     const wr = wrapRef.current!.getBoundingClientRect();
     const next = Math.min(32, Math.max(0.05, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
@@ -235,6 +255,20 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       >
         <canvas ref={canvasRef} className={zoom >= 3 ? "pixelated" : ""} />
         <canvas ref={antsRef} className="ants pixelated" />
+        {compare && (
+          <>
+            <img
+              className={`compare-img ${zoom >= 3 ? "pixelated" : ""}`}
+              src={compare.url}
+              alt=""
+              draggable={false}
+              style={{ clipPath: `inset(0 ${(1 - compare.pos) * 100}% 0 0)` }}
+            />
+            <div className="compare-line" style={{ left: `${compare.pos * 100}%` }} onPointerDown={curtainDown}>
+              <span className="compare-knob">‹ ›</span>
+            </div>
+          </>
+        )}
         <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
           {uvEdges && <path className="uv-edges" d={uvEdges} />}
           {uvSeams && <path className="uv-seams" d={uvSeams} />}
@@ -334,6 +368,15 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       </div>
       {showRound && (
         <div className="brush-cursor" style={{ left: cursor.x - brushPx / 2, top: cursor.y - brushPx / 2, width: brushPx, height: brushPx }} />
+      )}
+      {compare && (
+        <div className="compare-tags" onPointerDown={(e) => e.stopPropagation()}>
+          <span>◀ Original du jeu</span>
+          <button onClick={compare.onClose} title="Fermer la comparaison (Ctrl+Maj+C)">
+            ✕
+          </button>
+          <span>Ta version ▶</span>
+        </div>
       )}
       <div className="canvas-info">
         {doc.width} × {doc.height} px · {Math.round(zoom * 100)} %{doc.editingMask ? " · édition du masque" : ""}

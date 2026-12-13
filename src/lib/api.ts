@@ -165,3 +165,35 @@ export interface UserLibrary {
 /** Bibliothèque perso (%APPDATA%\com.ttsu.studio\library\<Catégorie>). */
 export const libraryList = () => invoke<UserLibrary>("library_list");
 export const libraryAdd = (category: string, files: string[]) => invoke<number>("library_add", { category, files });
+
+/** Dossier AssetRipper à utiliser (choisi par l'utilisateur, sinon l'emplacement par défaut). */
+export const assetsRootFor = (gameDir: string | null | undefined) => savedAssetsDir() ?? (gameDir ? defaultAssetsDir(gameDir) : null);
+
+export interface ModIssue {
+  severity: "error" | "warning" | "info";
+  kind: "unknown" | "size" | "duplicate" | "format" | "case" | "unreadable" | "empty";
+  path: string;
+  name: string;
+  message: string;
+  suggestions: string[];
+  original: string | null;
+}
+export interface ModReport {
+  files: number;
+  ok: number;
+  withGame: boolean;
+  issues: ModIssue[];
+}
+export interface NameCheck {
+  known: boolean;
+  original: string | null;
+  originalSize: [number, number] | null;
+  suggestions: string[];
+}
+/** Vérifie le dossier de textures du mod (noms, tailles, doublons, formats). */
+export const checkMod = (texturesDir: string, root: string | null) => invoke<ModReport>("check_mod", { texturesDir, root });
+/** Le nom existe-t-il parmi les textures du jeu ? */
+export const checkTextureName = (root: string, name: string) => invoke<NameCheck>("check_texture_name", { root, name });
+/** Renomme une texture du mod (même dossier). Renvoie le nouveau chemin. */
+export const renameTexture = (texturesDir: string, path: string, newName: string) =>
+  invoke<string>("rename_texture", { texturesDir, path, newName });

@@ -1409,3 +1409,6 @@ input[type="color"] {
 .dock {
   overflow-x: hidden;
 }
+.toast.warn {
+  border-left-color: #ffb547;
+}
