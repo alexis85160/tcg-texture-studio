@@ -3,7 +3,26 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.15.0)
+## Ce que fait la version actuelle (0.16.0)
+
+**Modifier une face précise et comprendre la texture (0.16)**
+
+- Nouveau panneau **Faces** : la liste des faces du modèle affiché en 3D, avec une vignette, leur
+  taille en pixels, le sens dans lequel les peindre et un avertissement si une face paraîtra floue.
+- **Choisir une face** : dans la liste, en cliquant sur la carte de la texture, ou par double-clic
+  sur le modèle 3D. La face est sélectionnée : pinceaux, remplissage et filtres ne touchent qu'elle.
+  En 2D le reste de l'image est assombri ; en 3D les autres faces sont grisées et la face choisie
+  a un liseré qui clignote.
+- **Outils de la face** : zoomer dessus, calque dédié, remplir, effacer, placer une image (tournée
+  automatiquement dans le sens de la face), copier vers une autre face, miroir, rotation, redresser,
+  exporter la face seule en PNG.
+- **Comprendre la texture** : pour chaque face, où est son « haut » dans l'image (flèche), si elle est
+  en miroir, vers où elle regarde, sa netteté, et si sa zone est partagée par plusieurs faces.
+  Le panneau montre aussi la part de l'image utilisée par le modèle, les pixels peints mais
+  invisibles en jeu, la transparence, les couleurs dominantes et si la taille est une puissance de 2.
+- **Vue 3D** : noms des faces posés sur le modèle (bouton « Noms »), affichage « Faces colorées » et
+  « Damier de test » (cases numérotées avec flèches pour voir l'étirement et le sens), nom de la face
+  sous la souris. En 2D, le nom de la face sous la souris s'affiche en bas.
 
 **Générateur ultra complet (0.15)**
 

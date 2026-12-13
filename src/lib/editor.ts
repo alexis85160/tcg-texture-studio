@@ -184,6 +184,13 @@ const PAINT_TOOLS: Tool[] = ["brush", "pencil", "airbrush", "eraser", "clone", "
 const DIRECT_TOOLS: Tool[] = ["blur", "sharpen", "dodge", "burn"];
 export const SELECTION_TOOLS: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export class EditorDocument {
   width: number;
   height: number;
@@ -972,6 +979,79 @@ export class EditorDocument {
     c.fillStyle = "#fff";
     c.fillRect(0, 0, this.width, this.height);
     this.combineSelection(m, "replace", 0, "Tout sélectionner");
+  }
+
+  /** Sélectionne un rectangle (face d'un modèle 3D). */
+  selectRect(x: number, y: number, w: number, h: number, label = "Sélection rectangulaire") {
+    const m = makeCanvas(this.width, this.height);
+    const c = ctx2d(m);
+    c.fillStyle = "#fff";
+    c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    this.combineSelection(m, "replace", 0, label);
+  }
+
+  /** Image visible (tous calques) d'une zone. */
+  regionCanvas(r: Rect) {
+    const out = makeCanvas(r.w, r.h);
+    ctx2d(out).drawImage(this.flatten(), r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    return out;
+  }
+
+  /** Miroir ou rotation du contenu d'une zone du calque actif (la zone garde sa taille). */
+  transformRegion(r: Rect, op: "flipH" | "flipV" | "rot90" | "rot180" | "rot270", label: string) {
+    const target = this.paintTarget();
+    if (!target) return;
+    const c = ctx2d(target.canvas);
+    const part = makeCanvas(r.w, r.h);
+    ctx2d(part).drawImage(target.canvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    c.save();
+    c.clearRect(r.x, r.y, r.w, r.h);
+    c.translate(r.x + r.w / 2, r.y + r.h / 2);
+    if (op === "flipH") c.scale(-1, 1);
+    else if (op === "flipV") c.scale(1, -1);
+    else {
+      const deg = op === "rot90" ? 90 : op === "rot180" ? 180 : 270;
+      c.rotate((deg * Math.PI) / 180);
+      // Rotation d'un quart de tour d'une zone non carrée : on étire pour remplir la zone.
+      if (deg !== 180) c.scale(r.h / r.w, r.w / r.h);
+    }
+    c.imageSmoothingQuality = "high";
+    c.drawImage(part, -r.w / 2, -r.h / 2);
+    c.restore();
+    this.commitPixels(target.node, label);
+  }
+
+  /** Place une image dans une zone, sur un nouveau calque. */
+  importInto(img: CanvasImageSource & { width: number; height: number }, r: Rect, name: string, fit: "cover" | "contain" | "stretch" = "cover") {
+    this.addLayerWith(
+      name,
+      (c) => {
+        let w = r.w;
+        let h = r.h;
+        if (fit !== "stretch") {
+          const k = fit === "cover" ? Math.max(r.w / img.width, r.h / img.height) : Math.min(r.w / img.width, r.h / img.height);
+          w = img.width * k;
+          h = img.height * k;
+        }
+        c.save();
+        c.beginPath();
+        c.rect(r.x, r.y, r.w, r.h);
+        c.clip();
+        c.imageSmoothingQuality = "high";
+        c.drawImage(img, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
+        c.restore();
+      },
+      "Image dans la face",
+    );
+  }
+
+  /** Recopie ce qu'on voit d'une zone dans une autre (nouveau calque). */
+  copyRegion(from: Rect, to: Rect, name: string) {
+    const part = this.regionCanvas(from);
+    this.addLayerWith(name, (c) => {
+      c.imageSmoothingQuality = "high";
+      c.drawImage(part, to.x, to.y, to.w, to.h);
+    }, "Copier une face");
   }
 
   deselect() {

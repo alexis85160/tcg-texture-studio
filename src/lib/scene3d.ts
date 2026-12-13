@@ -10,6 +10,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { faceAt, TEMPLATE_COLORS, type UvFace } from "./faces";
+
+export { faceAt, faceRect, TEMPLATE_COLORS, UP_ARROW, type FaceInfo, type UvFace } from "./faces";
 
 export interface ModelInfo {
   object: THREE.Object3D;
@@ -36,14 +39,6 @@ export const BUILTIN_MODELS: { id: string; name: string }[] = [
   { id: "pricetag", name: "Étiquette de prix" },
 ];
 
-/** Zone d'une face dans la texture (UV de 0 à 1, v = 0 en bas). */
-export interface UvFace {
-  name: string;
-  u0: number;
-  v0: number;
-  u1: number;
-  v1: number;
-}
 
 /** Pièce en cours de construction : géométrie en UV « locales » (en unités du monde). */
 interface Part {
@@ -245,6 +240,7 @@ export async function loadModel(bytes: ArrayBuffer, fileName: string): Promise<M
   }
   if (ext === "glb" || ext === "gltf") {
     const gltf = await new GLTFLoader().parseAsync(bytes, "");
+    gltf.scene.userData.gltf = true;
     return { object: gltf.scene, flipY: false, name };
   }
   if (ext === "fbx") {
@@ -337,10 +333,110 @@ export function analyzeUv(object: THREE.Object3D, maxTriangles = 200_000): UvLay
     if (p3.length) seams3d.push({ mesh, positions: new Float32Array(p3) });
   });
 
+  analyzeFaces(object, faces);
   return { edges: new Float32Array(edges), seams: new Float32Array(seams), seams3d, triangles, faces };
 }
 
-const TEMPLATE_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b", "#b197fc", "#ff922b", "#3bc9db", "#f783ac"];
+
+
+/**
+ * Pour chaque face : sens du « haut » dans l'image, miroir, direction, netteté
+ * et centre en 3D. On parcourt les triangles et on les range dans la face qui
+ * contient leur centre UV.
+ */
+function analyzeFaces(object: THREE.Object3D, faces: UvFace[], maxTriangles = 200_000) {
+  if (!faces.length) return;
+  object.updateMatrixWorld(true);
+  interface Acc { up: THREE.Vector2; mirror: number; world: number; uv: number; c: THREE.Vector3; n: THREE.Vector3; tris: number }
+  const acc = new Map<UvFace, Acc>();
+  const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), U = new THREE.Vector3();
+  let count = 0;
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || mesh.userData.keepMaterial) return;
+    const g = mesh.geometry as THREE.BufferGeometry;
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    if (!pos || !uv) return;
+    const index = g.index;
+    const range = slotRange(mesh) ?? { start: 0, count: index ? index.count : pos.count };
+    const vid = (k: number) => (index ? index.getX(k) : k);
+    for (let t = range.start; t + 2 < range.start + range.count && count < maxTriangles; t += 3, count++) {
+      const i0 = vid(t), i1 = vid(t + 1), i2 = vid(t + 2);
+      const u0 = uv.getX(i0), v0 = uv.getY(i0);
+      const du1 = uv.getX(i1) - u0, dv1 = uv.getY(i1) - v0;
+      const du2 = uv.getX(i2) - u0, dv2 = uv.getY(i2) - v0;
+      const f = faceAt(faces, u0 + (du1 + du2) / 3, v0 + (dv1 + dv2) / 3);
+      if (!f) continue;
+      p0.fromBufferAttribute(pos, i0).applyMatrix4(mesh.matrixWorld);
+      p1.fromBufferAttribute(pos, i1).applyMatrix4(mesh.matrixWorld);
+      p2.fromBufferAttribute(pos, i2).applyMatrix4(mesh.matrixWorld);
+      e1.subVectors(p1, p0);
+      e2.subVectors(p2, p0);
+      n.crossVectors(e1, e2);
+      const area = n.length() / 2;
+      if (area < 1e-12) continue;
+      n.normalize();
+      // « Haut » du monde, ou vers l'arrière pour les faces horizontales (dessus, dessous).
+      U.set(0, 1, 0);
+      if (Math.abs(n.y) > 0.7) U.set(0, 0, -Math.sign(n.y));
+      U.addScaledVector(n, -U.dot(n));
+      // U = s·e1 + t·e2 → déplacement UV correspondant.
+      const a11 = e1.dot(e1), a12 = e1.dot(e2), a22 = e2.dot(e2);
+      const b1 = U.dot(e1), b2 = U.dot(e2);
+      const det = a11 * a22 - a12 * a12;
+      if (Math.abs(det) < 1e-18) continue;
+      const s = (b1 * a22 - b2 * a12) / det;
+      const tt = (a11 * b2 - a12 * b1) / det;
+      let a = acc.get(f);
+      if (!a) acc.set(f, (a = { up: new THREE.Vector2(), mirror: 0, world: 0, uv: 0, c: new THREE.Vector3(), n: new THREE.Vector3(), tris: 0 }));
+      const duv = new THREE.Vector2(s * du1 + tt * du2, s * dv1 + tt * dv2);
+      if (duv.lengthSq() > 0) a.up.addScaledVector(duv.normalize(), area);
+      a.mirror += Math.sign(du1 * dv2 - du2 * dv1) * area;
+      a.world += area;
+      a.uv += Math.abs(du1 * dv2 - du2 * dv1) / 2;
+      a.c.addScaledVector(p0.add(p1).add(p2).divideScalar(3), area);
+      a.n.addScaledVector(n, area);
+      a.tris++;
+    }
+  });
+  const flipY = !object.userData.gltf;
+  const dens: number[] = [];
+  for (const [f, a] of acc) {
+    // Dans l'image, y descend : v vers le haut si flipY (OBJ, formes intégrées).
+    const dx = a.up.x;
+    const dy = flipY ? -a.up.y : a.up.y;
+    const ang = (Math.atan2(dx, -dy) * 180) / Math.PI;
+    const up = ((((Math.round(ang / 90) * 90) % 360) + 360) % 360) as 0 | 90 | 180 | 270;
+    const nn = a.n.clone().normalize();
+    let facing = "Zone";
+    let best = 0.55;
+    for (const [d, name] of DIRECTIONS) {
+      const k = nn.dot(d);
+      if (k > best) {
+        best = k;
+        facing = name;
+      }
+    }
+    f.info = {
+      up,
+      mirrored: flipY ? a.mirror < 0 : a.mirror > 0,
+      facing,
+      worldArea: a.world,
+      uvArea: a.uv,
+      density: a.world > 0 ? Math.sqrt(a.uv / a.world) : 0,
+      center: [a.c.x / a.world, a.c.y / a.world, a.c.z / a.world],
+      normal: [nn.x, nn.y, nn.z],
+      triangles: a.tris,
+    };
+    dens.push(f.info.density);
+  }
+  dens.sort((x, y) => x - y);
+  const med = dens[Math.floor(dens.length / 2)] || 1;
+  for (const f of faces) if (f.info) f.info.density = Math.round((f.info.density / med) * 100) / 100;
+}
+
 
 /**
  * Dessine le gabarit des faces : chaque zone colorée et nommée, pour savoir

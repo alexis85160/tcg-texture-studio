@@ -54,7 +54,9 @@ import {
   type TextureEntry,
 } from "./lib/api";
 import { EXPORT_FORMATS, flattenLoaded, IMAGE_EXT, isImageName, loadImage } from "./lib/formats";
-import { bytesToImage, EditorDocument, type Adjustments, type Tool, type ToolSettings } from "./lib/editor";
+import { bytesToImage, EditorDocument, type Adjustments, type Rect, type Tool, type ToolSettings } from "./lib/editor";
+import { faceRect } from "./lib/faces";
+import { FacesPanel } from "./components/FacesPanel";
 import {
   activeTheme,
   applyTheme,
@@ -123,7 +125,7 @@ interface Toast {
 
 type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator";
 
-const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
+const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
 const SESSION_KEY = "ttsu.session";
 const baseName = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
@@ -180,6 +182,38 @@ export default function App() {
   const toggleGuide = (k: keyof Guides) => setView({ guides: { ...view.guides, [k]: !view.guides[k] } });
   const [uvLayout, setUvLayout] = useState<{ layout: UvLayout; flipY: boolean } | null>(null);
   const onUvLayout = useCallback((layout: UvLayout | null, flipY: boolean) => setUvLayout(layout ? { layout, flipY } : null), []);
+  // Face du modèle choisie pour être modifiée seule.
+  const [activeFace, setActiveFace] = useState<string | null>(null);
+  const [focusRect, setFocusRect] = useState<{ r: Rect; n: number } | null>(null);
+  const faceObj = uvLayout?.layout.faces.find((f) => f.name === activeFace) ?? null;
+  const pickFace = useCallback(
+    (name: string | null) => {
+      setActiveFace(name);
+      if (!doc) return;
+      const f = name ? uvLayout?.layout.faces.find((x) => x.name === name) : null;
+      if (!f || !uvLayout) {
+        if (doc.selection) doc.deselect();
+        return;
+      }
+      const r = faceRect(f, doc.width, doc.height, uvLayout.flipY);
+      doc.selectRect(r.x, r.y, r.w, r.h, `Face « ${f.name} »`);
+    },
+    [doc, uvLayout],
+  );
+  // La face choisie disparaît si sa sélection est retirée, ou si le modèle change.
+  useEffect(() => {
+    if (!doc || !activeFace) return;
+    if (!uvLayout?.layout.faces.some((f) => f.name === activeFace)) setActiveFace(null);
+    return doc.subscribe(() => {
+      if (!doc.selection) setActiveFace(null);
+    });
+  }, [doc, activeFace, uvLayout]);
+  useEffect(() => {
+    setActiveFace(null);
+    // En 2D seule, le patron du modèle précédent ne correspond plus à la nouvelle texture.
+    if (view.mode === "2d") setUvLayout(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
 
   const [dialog, setDialog] = useState<DialogName>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -983,6 +1017,24 @@ export default function App() {
     tool: { id: "tool", title: "Outil", render: () => <ToolOptions tool={tool} settings={toolSettings} set={setToolSetting} doc={doc} onLoadStamp={() => stampRef.current?.click()} /> },
     layers: { id: "layers", title: "Calques", render: () => needDoc(doc && <LayersPanel doc={doc} />) },
     colors: { id: "colors", title: "Couleurs du calque", render: () => needDoc(doc && <AdjustPanel doc={doc} value={adjust} set={setAdjust} />) },
+    faces: {
+      id: "faces",
+      title: "Faces",
+      render: () =>
+        needDoc(
+          doc && (
+            <FacesPanel
+              doc={doc}
+              uv={uvLayout}
+              active={activeFace}
+              onPick={pickFace}
+              onFocus={(r) => setFocusRect((f) => ({ r, n: (f?.n ?? 0) + 1 }))}
+              color={toolSettings.color}
+              notify={notify}
+            />
+          ),
+        ),
+    },
     history: { id: "history", title: "Historique", render: () => needDoc(doc && <HistoryPanel doc={doc} />) },
   };
 
@@ -1270,6 +1322,8 @@ export default function App() {
                     setZoom={setZoom}
                     guides={view.guides}
                     uv={uvLayout}
+                    activeFace={faceObj}
+                    focus={focusRect}
                     compare={
                       originalUrl && (peek || compareOn)
                         ? { url: originalUrl, pos: peek ? 1 : comparePos, setPos: setComparePos, onClose: () => setCompareOn(false), peek }
@@ -1291,6 +1345,8 @@ export default function App() {
                         onUvLayout={onUvLayout}
                         notify={notify}
                         requestModel={modelRequest}
+                        activeFace={activeFace}
+                        onPickFace={pickFace}
                       />
                     </Suspense>
                   </div>

@@ -2,7 +2,7 @@
 // et permet de peindre directement sur le modèle.
 
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Brush, Camera, Crosshair } from "lucide-react";
+import { Brush, Camera, Crosshair, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -39,7 +39,7 @@ import {
   type CardOptions,
   type ComposedCard,
 } from "../lib/gameCard";
-import { analyzeUv, BUILTIN_MODELS, drawUvTemplate, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
+import { analyzeUv, BUILTIN_MODELS, drawUvTemplate, builtinModel, faceAt, loadModel, normalize, UP_ARROW, type ModelInfo, type UvLayout } from "../lib/scene3d";
 
 export interface ViewerSettings {
   model: string;
@@ -69,6 +69,10 @@ export interface ViewerSettings {
   uvRotation: number;
   /** Choisir tout seul le modèle du jeu qui utilise la texture ouverte. */
   autoGame: boolean;
+  /** Ce que montre le modèle : la texture, les faces colorées, ou un damier de test. */
+  texView: "texture" | "faces" | "checker";
+  /** Noms des faces affichés sur le modèle. */
+  faceLabels: boolean;
 }
 
 const DEFAULTS: ViewerSettings = {
@@ -98,6 +102,8 @@ const DEFAULTS: ViewerSettings = {
   uvScale: 1,
   uvRotation: 0,
   autoGame: true,
+  texView: "texture",
+  faceLabels: false,
 };
 
 const KEY = "ttsu.viewer3d";
@@ -115,9 +121,76 @@ interface Props {
   notify: (text: string, kind?: "ok" | "error") => void;
   /** Demande d'afficher un modèle intégré (générateurs). */
   requestModel?: { id: string; n: number } | null;
+  /** Face choisie (modifiée seule) : mise en avant sur le modèle. */
+  activeFace?: string | null;
+  /** Double-clic sur le modèle : choisir la face. */
+  onPickFace?: (name: string | null) => void;
 }
 
 let appliedRequest = 0;
+
+interface TexView {
+  mode: ViewerSettings["texView"];
+  layout: UvLayout | null;
+  flipY: boolean;
+}
+
+/** Damier de test : cases numérotées avec une flèche vers le haut, pour lire étirement et sens. */
+function drawChecker(g: CanvasRenderingContext2D, w: number, h: number) {
+  const n = 8;
+  const cw = w / n;
+  const ch = h / n;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const hue = (i * 360) / n;
+      g.fillStyle = (i + j) % 2 ? `hsl(${hue} 70% 32%)` : `hsl(${hue} 75% 62%)`;
+      g.fillRect(i * cw, j * ch, cw + 1, ch + 1);
+      const fs = Math.min(cw, ch) * 0.28;
+      g.fillStyle = (i + j) % 2 ? "#ffffff" : "#111111";
+      g.font = `700 ${fs}px system-ui, sans-serif`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(`${String.fromCharCode(65 + i)}${n - j}`, (i + 0.5) * cw, (j + 0.62) * ch);
+      g.fillText("↑", (i + 0.5) * cw, (j + 0.28) * ch);
+    }
+  g.strokeStyle = "rgba(0,0,0,.6)";
+  g.lineWidth = Math.max(1, w / 512);
+  g.strokeRect(0, 0, w, h);
+}
+
+/** Remplace ou recouvre la texture affichée selon le mode de vue choisi. */
+function paintTexView(g: CanvasRenderingContext2D, w: number, h: number, v: TexView) {
+  if (v.mode === "checker") {
+    g.clearRect(0, 0, w, h);
+    drawChecker(g, w, h);
+    return;
+  }
+  if (v.mode !== "faces" || !v.layout) return;
+  g.fillStyle = "rgba(0,0,0,.45)";
+  g.fillRect(0, 0, w, h);
+  drawUvTemplate(g, w, h, v.layout, v.flipY);
+  // Flèche « haut » de chaque face.
+  for (const f of v.layout.faces) {
+    if (!f.info) continue;
+    const x = ((f.u0 + f.u1) / 2) * w;
+    const y0 = (v.flipY ? 1 - f.v1 : f.v0) * h;
+    const y1 = (v.flipY ? 1 - f.v0 : f.v1) * h;
+    const size = Math.min((f.u1 - f.u0) * w, Math.abs(y1 - y0)) * 0.3;
+    if (size < 8) continue;
+    g.save();
+    g.translate(x, (y0 + y1) / 2 + size * 0.75);
+    g.rotate((f.info.up * Math.PI) / 180);
+    g.font = `900 ${size}px system-ui, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineWidth = size / 8;
+    g.strokeStyle = "#000";
+    g.fillStyle = "#fff";
+    g.strokeText("↑", 0, 0);
+    g.fillText("↑", 0, 0);
+    g.restore();
+  }
+}
 
 /** Place la caméra pour voir tout le modèle, légèrement de trois quarts. */
 function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, object: THREE.Object3D | null) {
@@ -141,7 +214,7 @@ function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, o
   controls.update();
 }
 
-export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel }: Props) {
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel, activeFace = null, onPickFace }: Props) {
   const [vs, setVs] = useState<ViewerSettings>(() => {
     try {
       const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
@@ -193,6 +266,9 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   const [indexVersion, setIndexVersion] = useState(0);
   const [indexing, setIndexing] = useState(false);
   const [triangles, setTriangles] = useState(0);
+  const [layout, setLayout] = useState<UvLayout | null>(null);
+  const [hoverFace, setHoverFace] = useState<string | null>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const hdrRef = useRef<HTMLInputElement>(null);
@@ -213,6 +289,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     texCanvas: HTMLCanvasElement;
     texture: THREE.CanvasTexture;
     material: THREE.MeshStandardMaterial;
+    faceUniforms: { uFace: { value: THREE.Vector4 }; uFaceOn: { value: number }; uTime: { value: number } };
     /** Matériau neutre des autres parties d'un modèle du jeu. */
     otherMaterial: THREE.MeshStandardMaterial;
     model: ModelInfo | null;
@@ -267,6 +344,31 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
     texture.center.set(0.5, 0.5);
     const material = new THREE.MeshStandardMaterial({ map: texture, transparent: true, alphaTest: 0.01 });
+    // Mise en avant d'une face : tout ce qui est hors de sa zone UV est assombri.
+    const faceUniforms = { uFace: { value: new THREE.Vector4(0, 0, 1, 1) }, uFaceOn: { value: 0 }, uTime: { value: 0 } };
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, faceUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vFaceUv;")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvFaceUv = uv;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vFaceUv;\nuniform vec4 uFace;\nuniform float uFaceOn;\nuniform float uTime;")
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+          if (uFaceOn > 0.5) {
+            vec2 fu = vFaceUv;
+            bool inside = fu.x >= uFace.x && fu.x <= uFace.z && fu.y >= uFace.y && fu.y <= uFace.w;
+            if (!inside) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), 0.7) * 0.3;
+            else {
+              vec2 d = min(fu - uFace.xy, uFace.zw - fu) / max(uFace.zw - uFace.xy, vec2(1e-5));
+              float edge = 1.0 - smoothstep(0.0, 0.025, min(d.x, d.y));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.82, 0.25), edge * (0.55 + 0.35 * sin(uTime * 4.0)));
+            }
+          }`,
+        );
+    };
+    material.customProgramCacheKey = () => "ttsu-face";
 
     let needsRender = true;
     const requestRender = () => (needsRender = true);
@@ -288,6 +390,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const moving = controls.update();
+      faceUniforms.uTime.value = performance.now() / 1000;
+      if (faceUniforms.uFaceOn.value > 0.5) needsRender = true;
       if (needsRender || moving || controls.autoRotate) {
         renderer.render(scene, camera);
         needsRender = false;
@@ -310,6 +414,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
       texCanvas,
       texture,
       material,
+      faceUniforms,
       otherMaterial: new THREE.MeshStandardMaterial({ color: 0x8a8794, roughness: 0.7, metalness: 0.1 }),
       model: null,
       seamLines: [],
@@ -330,6 +435,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   }, []);
 
   const recomposeRef = useRef<() => void>(() => {});
+  const refreshTexRef = useRef<() => void>(() => {});
+  const texViewRef = useRef<TexView>({ mode: "texture", layout: null, flipY: true });
 
   // ---------- texture en direct depuis le document ----------
 
@@ -345,13 +452,16 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
           c.height = doc.height;
           t.texture.dispose();
         }
-        doc.render(c.getContext("2d")!);
+        const g = c.getContext("2d")!;
+        doc.render(g);
+        paintTexView(g, c.width, c.height, texViewRef.current);
         t.texture.needsUpdate = true;
         recomposeRef.current();
         t.requestRender();
       });
     };
     update();
+    refreshTexRef.current = update;
     const off = doc.subscribe(update);
     return () => {
       off();
@@ -429,6 +539,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
 
     if (vs.model === "gamecard") {
       setTriangles(0);
+      setLayout(null);
       onUvLayout(null, true);
       recomposeRef.current();
       t.requestRender();
@@ -440,6 +551,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
       card.current.composed = null;
     }
     const layout = analyzeUv(info.object);
+    setLayout(layout);
     setTriangles(layout.triangles);
     for (const s of layout.seams3d) {
       const g = new THREE.BufferGeometry();
@@ -609,7 +721,81 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     }
   };
 
-  useEffect(() => () => onUvLayout(null, true), [onUvLayout]);
+  // Le patron reste connu après la fermeture de la vue 3D (édition des faces en 2D).
+
+  // ---------- faces : vue, mise en avant, choix, noms ----------
+
+  useEffect(() => {
+    texViewRef.current = { mode: vs.texView, layout, flipY: three.current?.model?.flipY ?? true };
+    refreshTexRef.current();
+  }, [vs.texView, layout]);
+
+  useEffect(() => {
+    const t = three.current;
+    if (!t) return;
+    const f = activeFace && layout ? layout.faces.find((x) => x.name === activeFace) : null;
+    t.faceUniforms.uFaceOn.value = f && vs.model !== "gamecard" ? 1 : 0;
+    if (f) t.faceUniforms.uFace.value.set(f.u0, f.v0, f.u1, f.v1);
+    t.requestRender();
+  }, [activeFace, layout, vs.model]);
+
+  /** Face du modèle sous la souris (UV brutes du mesh). */
+  const faceUnder = (e: { clientX: number; clientY: number }) => {
+    const t = three.current;
+    if (!t?.model || !layout?.faces.length) return null;
+    const rect = t.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, t.camera);
+    const hit = ray.intersectObject(t.model.object, true).find((h) => (h.object as THREE.Mesh).isMesh && h.uv && !h.object.userData.keepMaterial);
+    return hit?.uv ? faceAt(layout.faces, hit.uv.x, hit.uv.y) : null;
+  };
+  const hoverTimer = useRef(0);
+  const onHover = (e: React.PointerEvent) => {
+    if (painting.current || !layout?.faces.length || e.buttons) return;
+    const { clientX, clientY } = e;
+    const now = performance.now();
+    if (now - hoverTimer.current < 80) return;
+    hoverTimer.current = now;
+    setHoverFace(faceUnder({ clientX, clientY })?.name ?? null);
+  };
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (!onPickFace || vs.model === "gamecard") return;
+    const f = faceUnder(e);
+    onPickFace(f && f.name !== activeFace ? f.name : null);
+  };
+
+  // Noms des faces posés sur le modèle (suivent la caméra).
+  const labelFaces = vs.faceLabels && layout ? [...layout.faces].filter((f) => f.info).sort((a, b) => b.info!.worldArea - a.info!.worldArea).slice(0, 18) : [];
+  useEffect(() => {
+    if (!labelFaces.length) return;
+    let raf = 0;
+    const v = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const t = three.current;
+      const host = labelsRef.current;
+      if (!t || !host) return;
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      host.querySelectorAll<HTMLElement>("[data-face]").forEach((el, i) => {
+        const f = labelFaces[i];
+        if (!f?.info) return;
+        // Face tournée vers l'arrière (cachée) : son nom n'est pas affiché.
+        v.set(...f.info.center);
+        n.set(...f.info.normal);
+        const back = n.lengthSq() > 0.25 && n.dot(c.copy(t.camera.position).sub(v)) < 0;
+        v.project(t.camera);
+        el.style.display = v.z > 1 || back ? "none" : "";
+        el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+      });
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs.faceLabels, layout]);
 
   // ---------- éclairage, matériau, affichage ----------
 
@@ -780,7 +966,9 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
       uv.needsUpdate = true;
     });
     set({ uvOffsetX: 0, uvOffsetY: 0, uvScale: 1, uvRotation: 0 });
-    onUvLayout(analyzeUv(t.model.object), t.model.flipY);
+    const nl = analyzeUv(t.model.object);
+    setLayout(nl);
+    onUvLayout(nl, t.model.flipY);
     notify("UV du modèle modifiées. Exporte le modèle en OBJ pour l'utiliser dans le jeu.");
   };
 
@@ -871,6 +1059,18 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         <button className={vs.paint ? "active-btn" : ""} onClick={() => set({ paint: !vs.paint })} title="Peindre sur le modèle avec l'outil actif (clic droit pour tourner)">
           <Brush size={15} /> Peindre
         </button>
+        {vs.model !== "gamecard" && (
+          <>
+            <select value={vs.texView} onChange={(e) => set({ texView: e.target.value as ViewerSettings["texView"] })} title="Ce que montre le modèle">
+              <option value="texture">Texture</option>
+              <option value="faces">Faces colorées</option>
+              <option value="checker">Damier de test</option>
+            </select>
+            <button className={vs.faceLabels ? "active-btn" : ""} onClick={() => set({ faceLabels: !vs.faceLabels })} title="Afficher le nom de chaque face sur le modèle">
+              <Tags size={15} /> Noms
+            </button>
+          </>
+        )}
         <span className="grow" />
         <button className={panel === "scene" ? "active-btn" : ""} onClick={() => setPanel(panel === "scene" ? null : "scene")}>Scène</button>
         <button className={panel === "material" ? "active-btn" : ""} onClick={() => setPanel(panel === "material" ? null : "material")}>Matériau</button>
@@ -934,13 +1134,29 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         ref={hostRef}
         className={`v3d-canvas ${vs.paint && PAINTABLE.includes(tool) ? "painting" : ""}`}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
+        onPointerMove={(e) => {
+          onPointerMove(e);
+          onHover(e);
+        }}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={() => setHoverFace(null)}
+        onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
       />
+      {labelFaces.length > 0 && (
+        <div className="v3d-labels" ref={labelsRef}>
+          {labelFaces.map((f) => (
+            <span key={f.name} data-face className={f.name === activeFace ? "on" : ""}>
+              {f.name} {UP_ARROW[f.info!.up]}
+              {f.info!.mirrored ? "⇋" : ""}
+            </span>
+          ))}
+        </div>
+      )}
       {vs.paint && !PAINTABLE.includes(tool) && <div className="v3d-hint">Choisis un pinceau, la gomme, le clone, le flou, le remplissage… pour peindre en 3D.</div>}
-      <div className="v3d-info">{vs.model === "gamecard" ? cardInfo : `${gameStatus ? `${gameStatus} · ` : ""}${triangles.toLocaleString("fr-FR")} triangles`}{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
+      <div className="v3d-info">{vs.model === "gamecard" ? cardInfo : `${gameStatus ? `${gameStatus} · ` : ""}${triangles.toLocaleString("fr-FR")} triangles`}{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}
+        {hoverFace ? ` · face : ${hoverFace}${hoverFace === activeFace ? " (choisie)" : " · double-clic pour la choisir"}` : activeFace ? ` · face choisie : ${activeFace}` : ""}</div>
 
       {panel && (
         <div className="v3d-panel">

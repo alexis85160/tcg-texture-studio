@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.15.0.
+Mise à jour : 13 décembre 2026, version 0.16.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -207,4 +207,5 @@ Ajouts qui n'étaient pas prévus au départ :
 - Détection automatique des faces des modèles du jeu (0.4 à 0.6).
 - Cartes du jeu assemblées en 3D comme en jeu (0.10).
 - Coup d'œil sur l'original (touche ²), reprise de la dernière session (0.13).
+- Édition face par face (panneau Faces, double-clic sur le modèle 3D) et aides pour comprendre la texture : sens de chaque face, miroir, netteté, zone utilisée, damier de test, noms des faces en 3D (0.16).
 - Pastilles de problèmes dans le panneau Textures (0.12).

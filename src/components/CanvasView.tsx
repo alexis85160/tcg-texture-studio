@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Adjustments, EditorDocument, Tool, ToolSettings } from "../lib/editor";
+import type { Adjustments, EditorDocument, Rect, Tool, ToolSettings } from "../lib/editor";
+import { faceAt, faceRect, UP_ARROW, type UvFace } from "../lib/faces";
 import type { UvLayout } from "../lib/scene3d";
 
 export interface Guides {
@@ -24,6 +25,10 @@ interface Props {
   uv?: { layout: UvLayout; flipY: boolean } | null;
   /** Comparaison avant / après : URL de l'original du jeu et position du rideau (0–1). */
   compare?: { url: string; pos: number; setPos: (p: number) => void; onClose: () => void; peek?: boolean } | null;
+  /** Face du modèle en cours de modification : le reste de l'image est assombri. */
+  activeFace?: UvFace | null;
+  /** Demande de zoom sur une zone (n change à chaque demande). */
+  focus?: { r: Rect; n: number } | null;
 }
 
 /** Convertit des segments UV en chemin SVG dans l'espace image. */
@@ -51,12 +56,13 @@ const CURSORS: Partial<Record<Tool, string>> = {
 const ROUND_TOOLS: Tool[] = ["brush", "eraser", "airbrush", "blur", "sharpen", "dodge", "burn", "clone"];
 const SELECTION: Tool[] = ["selRect", "selEllipse", "lasso", "polyLasso", "wand"];
 
-export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom, guides, uv, compare }: Props) {
+export default function CanvasView({ doc, tool, settings, preview, onPickColor, fitSignal, zoom, setZoom, guides, uv, compare, activeFace, focus }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const antsRef = useRef<HTMLCanvasElement>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
+  const [imgCursor, setImgCursor] = useState<{ x: number; y: number } | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const [, force] = useState(0);
   const drag = useRef<{ mode: "paint" | "pan"; sx: number; sy: number; px: number; py: number } | null>(null);
@@ -103,6 +109,17 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     setPan({ x: 0, y: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, fitSignal]);
+
+  // Zoom sur une face.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || !focus) return;
+    const r = wrap.getBoundingClientRect();
+    const z = Math.max(0.05, Math.min(16, Math.min((r.width - 80) / focus.r.w, (r.height - 80) / focus.r.h)));
+    setZoom(z);
+    setPan({ x: (doc.width / 2 - (focus.r.x + focus.r.w / 2)) * z, y: (doc.height / 2 - (focus.r.y + focus.r.h / 2)) * z });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n]);
 
   // Espace maintenu = déplacer la vue.
   useEffect(() => {
@@ -152,6 +169,7 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
   const onPointerMove = (e: React.PointerEvent) => {
     const wr = wrapRef.current!.getBoundingClientRect();
     setCursor({ x: e.clientX - wr.left, y: e.clientY - wr.top });
+    if (uv) setImgCursor(toImage(e));
     const d = drag.current;
     if (!d) {
       const p = toImage(e);
@@ -229,6 +247,8 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
     }
     return uvPath(uv.layout.edges, W, H, uv.flipY);
   }, [uv, guides?.uv, W, H]);
+  const activeRect = activeFace && uv ? faceRect(activeFace, W, H, uv.flipY) : null;
+  const hoverFace = uv && imgCursor ? faceAt(uv.layout.faces, imgCursor.x / W, uv.flipY ? 1 - imgCursor.y / H : imgCursor.y / H) : null;
   const uvSeams = useMemo(() => (uv && guides?.seams ? uvPath(uv.layout.seams, W, H, uv.flipY) : ""), [uv, guides?.seams, W, H]);
 
   return (
@@ -241,7 +261,10 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onPointerLeave={() => setCursor(null)}
+      onPointerLeave={() => {
+        setCursor(null);
+        setImgCursor(null);
+      }}
       onDoubleClick={onDoubleClick}
       style={{ cursor: spaceDown ? "grab" : showRound ? "none" : (CURSORS[tool] ?? "crosshair") }}
     >
@@ -272,6 +295,37 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
         <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
           {uvEdges && <path className="uv-edges" d={uvEdges} />}
           {uvSeams && <path className="uv-seams" d={uvSeams} />}
+          {activeRect && (
+            <>
+              <path
+                className="face-dim"
+                fillRule="evenodd"
+                d={`M0 0H${W}V${H}H0Z M${activeRect.x} ${activeRect.y}h${activeRect.w}v${activeRect.h}h${-activeRect.w}Z`}
+              />
+              <rect className="face-outline" x={activeRect.x} y={activeRect.y} width={activeRect.w} height={activeRect.h} strokeWidth={2 * sw} />
+            </>
+          )}
+          {uv &&
+            (guides?.uv || activeFace) &&
+            uv.layout.faces.map((f, i) => {
+              if (!f.info || (activeFace && f !== activeFace)) return null;
+              const r = faceRect(f, W, H, uv.flipY);
+              const size = Math.min(r.w, r.h) * 0.22;
+              if (size * zoom < 14) return null;
+              const fs = Math.min(size, 46 * sw);
+              return (
+                <text
+                  key={`up${i}`}
+                  className={`uv-up ${f.info.up || f.info.mirrored ? "turned" : ""}`}
+                  x={r.x + r.w / 2}
+                  y={r.y + r.h / 2 + fs * 0.9}
+                  fontSize={fs}
+                >
+                  {UP_ARROW[f.info.up]}
+                  {f.info.mirrored ? "⇋" : ""}
+                </text>
+              );
+            })}
           {uv && guides?.uv &&
             uv.layout.faces.map((f, i) => {
               const fy = (v: number) => (uv.flipY ? 1 - v : v) * H;
@@ -381,7 +435,8 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       )}
       <div className="canvas-info">
         {doc.width} × {doc.height} px · {Math.round(zoom * 100)} %{doc.editingMask ? " · édition du masque" : ""}
-        {doc.selection ? " · sélection active" : ""}
+        {activeFace ? ` · face « ${activeFace.name} »` : doc.selection ? " · sélection active" : ""}
+        {hoverFace && hoverFace !== activeFace ? ` · sous la souris : ${hoverFace.name}${hoverFace.info ? ` ${UP_ARROW[hoverFace.info.up]}${hoverFace.info.mirrored ? "⇋" : ""}` : ""}` : ""}
         {doc.wandTolerance !== null ? ` · tolérance ${doc.wandTolerance}` : ""}
       </div>
     </div>
