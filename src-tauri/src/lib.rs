@@ -5,6 +5,7 @@
 //! une sauvegarde de chaque fichier avant de l'écraser.
 
 mod ai;
+mod game;
 mod game_assets;
 mod formats;
 mod game_cards;
@@ -45,6 +46,8 @@ struct TextureEntry {
     name: String,
     size: u64,
     modified: u64,
+    /// Texture mise en pause : le fichier s'appelle `nom.png.off`, le mod l'ignore.
+    disabled: bool,
 }
 
 fn to_string(p: &Path) -> String {
@@ -166,11 +169,9 @@ fn walk_pngs(root: &Path, dir: &Path, out: &mut Vec<TextureEntry>) {
             walk_pngs(root, &path, out);
             continue;
         }
-        let is_png = path
-            .extension()
-            .map(|e| e.to_string_lossy().eq_ignore_ascii_case("png"))
-            .unwrap_or(false);
-        if !is_png {
+        let lower = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let disabled = lower.ends_with(".png.off");
+        if !disabled && !lower.ends_with(".png") {
             continue;
         }
         let meta = entry.metadata().ok();
@@ -184,12 +185,14 @@ fn walk_pngs(root: &Path, dir: &Path, out: &mut Vec<TextureEntry>) {
         out.push(TextureEntry {
             path: to_string(&path),
             rel_path: to_string(rel).replace('\\', "/"),
-            name: path
-                .file_stem()
-                .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_default(),
+            name: {
+                let file = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let keep = file.len() - if disabled { 8 } else { 4 };
+                file[..keep].to_string()
+            },
             size: meta.map(|m| m.len()).unwrap_or(0),
             modified,
+            disabled,
         });
     }
 }
@@ -531,11 +534,13 @@ fn make_thumbnail(dir: &Path, path: &str, size: u32) -> Result<String, String> {
     if out.is_file() {
         return Ok(to_string(&out));
     }
-    let (w, ht) = image::image_dimensions(path).map_err(|e| e.to_string())?;
-    if w <= size && ht <= size {
+    // `nom.png.off` (texture désactivée) : le format se devine au contenu, pas à l'extension.
+    let reader = || image::ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(|e| e.to_string());
+    let (w, ht) = reader()?.into_dimensions().map_err(|e| e.to_string())?;
+    if w <= size && ht <= size && !path.to_lowercase().ends_with(".off") {
         return Ok(path.to_string());
     }
-    let img = image::open(path).map_err(|e| e.to_string())?;
+    let img = reader()?.decode().map_err(|e| e.to_string())?;
     let small = img.resize(size, size, image::imageops::FilterType::Triangle);
     let tmp = out.with_extension("tmp");
     small.save_with_format(&tmp, image::ImageFormat::Png).map_err(|e| e.to_string())?;
@@ -710,6 +715,60 @@ fn rename_texture(textures_dir: String, path: String, new_name: String) -> Resul
     mod_check::rename_in_place(Path::new(&path), &new_name)
 }
 
+/// Met en pause (`.png` → `.png.off`) ou réactive une texture du mod. Renvoie le nouveau chemin.
+#[tauri::command]
+fn toggle_texture(textures_dir: String, path: String, enable: bool) -> Result<String, String> {
+    let file = inside_mod(&textures_dir, &path)?;
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let lower = name.to_lowercase();
+    let target = if enable {
+        if !lower.ends_with(".png.off") {
+            return Ok(path);
+        }
+        file.with_file_name(&name[..name.len() - 4])
+    } else {
+        if !lower.ends_with(".png") {
+            return Ok(path);
+        }
+        file.with_file_name(format!("{name}.off"))
+    };
+    if target.exists() {
+        return Err(format!("{} existe déjà.", target.file_name().unwrap_or_default().to_string_lossy()));
+    }
+    fs::rename(&file, &target).map_err(|e| e.to_string())?;
+    Ok(to_string(&target))
+}
+
+#[tauri::command]
+fn game_running() -> bool {
+    game::running()
+}
+
+#[tauri::command]
+async fn reload_game(key: Option<String>) -> Result<(), String> {
+    let vk = game::vk_of(key.as_deref().unwrap_or("F5"))?;
+    tauri::async_runtime::spawn_blocking(move || game::reload(vk))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Écrit des octets reçus de l'interface (fichier glissé dans la fenêtre) dans le dossier temporaire de l'app.
+#[tauri::command]
+fn save_temp(app: tauri::AppHandle, request: tauri::ipc::Request) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Données attendues en binaire.".into());
+    };
+    let name = header(&request, "x-name").unwrap_or_else(|| "fichier".into());
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || "._- ".contains(c) { c } else { '_' })
+        .collect();
+    let dir = app_dir(&app, "temp")?;
+    let out = dir.join(format!("{}_{safe}", now_ms()));
+    fs::write(&out, bytes).map_err(|e| e.to_string())?;
+    Ok(to_string(&out))
+}
+
 fn inside_mod(textures_dir: &str, path: &str) -> Result<PathBuf, String> {
     let root = fs::canonicalize(textures_dir).map_err(|e| e.to_string())?;
     let file = fs::canonicalize(path).map_err(|e| e.to_string())?;
@@ -866,7 +925,11 @@ pub fn run() {
             ai_key_status,
             ai_set_key,
             ai_balance,
-            ai_call
+            ai_call,
+            toggle_texture,
+            game_running,
+            reload_game,
+            save_temp
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

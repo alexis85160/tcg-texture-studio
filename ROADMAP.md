@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.18.0.
+Mise à jour : 13 décembre 2026, version 0.19.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -15,7 +15,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 5 | Générateurs | ✅ terminée |
 | 6 | IA | ✅ terminée (en ligne, Stability AI avec ta clé) |
 | 7 | Effets en 1 clic | ✅ terminée |
-| 8 | Live sync | 🔨 tout sauf le rechargement automatique en jeu |
+| 8 | Live sync | ✅ terminée (rechargement en jeu par envoi de F5) |
 | 9 | Gestionnaire de mods | 🔨 commencée |
 | 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
 | 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
@@ -95,7 +95,7 @@ Tout est calculé sur le PC, sans service en ligne. Galerie avec aperçu, régla
 | Usé, rayures, poussière, brûlé, taches | ✅ |
 | Magique, anime, manga, pixel, néon, rétro | ✅ |
 
-## Phase 8 : live sync 🔨
+## Phase 8 : live sync ✅
 
 | Élément | État |
 | --- | --- |
@@ -104,9 +104,9 @@ Tout est calculé sur le PC, sans service en ligne. Galerie avec aperçu, régla
 | Ctrl+S écrit directement dans le mod, avec sauvegarde de l'ancienne version | ✅ |
 | Export et copie | ✅ |
 | Avertissement si le nom ou la taille ne correspondent pas au jeu | ✅ (0.11) |
-| Rechargement automatique en jeu | ⏳ aujourd'hui F5 à la main |
+| Rechargement en jeu depuis l'appli (Ctrl+Maj+R, bouton, ou automatique après Ctrl+S) | ✅ (0.19) |
 
-Rechargement automatique : TextureReplacer n'offre pas de commande externe documentée. Options : envoyer la touche F5 à la fenêtre du jeu, ou écrire un petit plugin BepInEx compagnon.
+Rechargement : TextureReplacer n'offre pas de commande externe, donc l'appli passe le jeu au premier plan, lui envoie la touche de rechargement (F5, réglable) puis revient. Un petit plugin BepInEx compagnon reste possible plus tard pour éviter le changement de fenêtre.
 
 ## Phase 9 : gestionnaire de mods 🔨
 
@@ -116,9 +116,10 @@ Rechargement automatique : TextureReplacer n'offre pas de commande externe docum
 | Export de son mod en pack .zip | ✅ (0.12) |
 | Détection des doublons | ✅ (0.11) |
 | Vérification du mod et corrections automatiques | ✅ (0.11, 0.12) |
-| Glisser-déposer d'un pack dans la fenêtre | ⏳ (passe aujourd'hui par Fichier › Installer un pack) |
+| Glisser-déposer d'un pack dans la fenêtre | ✅ (0.19) |
 | Formats rar et 7z | ⏳ |
-| Activation ON / OFF d'un pack | ⏳ |
+| Activation ON / OFF d'une texture (clic droit ou en lot, fichier `.png.off`) | ✅ (0.19) |
+| Activation ON / OFF d'un pack entier | ⏳ |
 | Priorité entre packs, gestion des conflits | ⏳ |
 
 ## Phase 10 : marketplace ⚠️ pas commencée
@@ -155,8 +156,8 @@ Rechargement automatique : TextureReplacer n'offre pas de commande externe docum
 | Traitement par lot des couleurs (teinte, saturation, luminosité, contraste, teinte de couleur) | ✅ (0.13) |
 | Corrections en lot (taille du jeu, PNG, majuscules) | ✅ (0.12) |
 | Renommage d'une texture vers le bon nom du jeu | ✅ (0.11) |
-| Export en lot vers d'autres formats | ⏳ |
-| Renommage en lot avec règles | ⏳ |
+| Export en lot vers d'autres formats et tailles | ✅ (0.19) |
+| Renommage en lot avec règles (préfixe, suffixe, chercher/remplacer, casse, conflits signalés) | ✅ (0.19) |
 | Macros (enregistrer une suite d'actions et la rejouer) | ⏳ |
 | Remplacement automatique | ⏳ |
 

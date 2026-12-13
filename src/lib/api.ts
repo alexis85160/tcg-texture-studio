@@ -16,6 +16,8 @@ export interface TextureEntry {
   name: string;
   size: number;
   modified: number;
+  /** Texture en pause (fichier `.png.off`) : le mod l'ignore. */
+  disabled: boolean;
 }
 
 /** Vrai quand l'interface tourne dans l'appli (et pas dans un simple navigateur). */
@@ -231,3 +233,19 @@ export const exportPack = (texturesDir: string, dest: string, relPaths: string[]
 export const inspectPack = (zip: string, texturesDir: string) => invoke<PackInfo>("inspect_pack", { zip, texturesDir });
 /** Installe un pack dans le mod (sauvegarde ce qui est remplacé). `only` vide = tout. */
 export const installPack = (zip: string, texturesDir: string, only: string[]) => invoke<string[]>("install_pack", { zip, texturesDir, only });
+
+/** Met une texture du mod en pause (`.png.off`) ou la réactive. Renvoie le nouveau chemin. */
+export const toggleTexture = (texturesDir: string, path: string, enable: boolean) =>
+  invoke<string>("toggle_texture", { texturesDir, path, enable });
+
+/** Le jeu est-il ouvert ? (Windows) */
+export const gameRunning = () => invoke<boolean>("game_running");
+
+/** Envoie la touche de rechargement au jeu pour que TextureReplacer relise les textures. */
+export const reloadGame = (key?: string) => invoke<void>("reload_game", { key: key ?? "F5" });
+
+/** Écrit un fichier glissé dans la fenêtre dans le dossier temporaire de l'appli et renvoie son chemin. */
+export async function saveTemp(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return invoke<string>("save_temp", bytes, { headers: { "x-name": encodeURIComponent(file.name) } });
+}

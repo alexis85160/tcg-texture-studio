@@ -387,6 +387,21 @@ export function SettingsDialog({
         Rouvrir la dernière texture au lancement
       </label>
       <label className="check">
+        <input type="checkbox" checked={!!value.autoReloadGame} onChange={(e) => set({ autoReloadGame: e.target.checked })} />{" "}
+        Recharger dans le jeu après chaque Ctrl+S (expérimental : le jeu passe un instant au premier plan)
+      </label>
+      <label className="field">
+        <span>Touche de rechargement du mod</span>
+        <select value={value.gameReloadKey || "F5"} onChange={(e) => set({ gameReloadKey: e.target.value })}>
+          {Array.from({ length: 12 }, (_, i) => `F${i + 1}`).map((k) => (
+            <option key={k} value={k}>
+              {k}
+              {k === "F5" ? " (par défaut de TextureReplacer)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="check">
         <input type="checkbox" checked={value.splash} onChange={(e) => set({ splash: e.target.checked })} /> Afficher l'écran de
         démarrage
       </label>

@@ -1,5 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { Moon, Redo2, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
+import { Moon, Redo2, RefreshCw, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -40,6 +40,9 @@ import {
   deleteAppFile,
   fileExists,
   isDesktop,
+  reloadGame,
+  saveTemp,
+  toggleTexture,
   joinPath,
   listFiles,
   listTextures,
@@ -219,6 +222,8 @@ export default function App() {
   }, [doc]);
 
   const [dialog, setDialog] = useState<DialogName>(null);
+  /** Pack .zip glissé dans la fenêtre, ouvert dans l'installateur. */
+  const [dropZip, setDropZip] = useState<string | null>(null);
   const [aiTool, setAiTool] = useState<AiTool>("generate");
   const [fxInitial, setFxInitial] = useState<string | undefined>(undefined);
   const openEffects = (id?: string) => {
@@ -733,6 +738,36 @@ export default function App() {
     [mod, notify],
   );
 
+  /** Met une texture du mod en pause (`.png.off`, ignorée par le jeu) ou la réactive. */
+  const toggleModTexture = useCallback(
+    async (t: TextureEntry) => {
+      if (!mod) return;
+      try {
+        const next = await toggleTexture(mod.texturesDir, t.path, t.disabled);
+        if (doc?.filePath === t.path) doc.filePath = next;
+        notify(t.disabled ? `${t.name} réactivée. F5 dans le jeu pour la revoir.` : `${t.name} désactivée : le jeu utilisera la texture d'origine après F5.`);
+        refreshTextures();
+      } catch (e) {
+        notify(`Impossible : ${e}`, "error");
+      }
+    },
+    [mod, doc, notify, refreshTextures],
+  );
+
+  /** Envoie la touche de rechargement au jeu (TextureReplacer relit les textures). */
+  const reloadInGame = useCallback(
+    async (afterSave = false) => {
+      const key = settings.gameReloadKey || "F5";
+      try {
+        await reloadGame(key);
+        notify(afterSave ? `Enregistré et rechargé dans le jeu (${key} envoyé).` : `Textures rechargées dans le jeu (${key} envoyé).`);
+      } catch (e) {
+        notify(afterSave ? `Enregistré. Rechargement automatique impossible : ${e}` : String(e), afterSave ? "warn" : "error");
+      }
+    },
+    [settings.gameReloadKey, notify],
+  );
+
   /** Écrit la texture dans le mod (et met à jour le projet s'il existe). */
   const writeTo = useCallback(
     async (path: string) => {
@@ -742,7 +777,8 @@ export default function App() {
         if (doc.projectPath) await writeProject(doc, doc.projectPath);
         doc.markSaved(path);
         dropAutosave(doc);
-        notify(
+        if (settings.autoReloadGame) reloadInGame(true);
+        else notify(
           backup
             ? "Enregistré (ancienne version sauvegardée). Appuie sur F5 dans le jeu pour voir le résultat."
             : "Enregistré dans le mod. Appuie sur F5 dans le jeu pour voir le résultat.",
@@ -753,7 +789,7 @@ export default function App() {
         notify(`Échec de l'enregistrement : ${e}`, "error");
       }
     },
-    [doc, settings.backups, writeProject, dropAutosave, notify, refreshTextures, warnIfMismatch],
+    [doc, settings.backups, settings.autoReloadGame, reloadInGame, writeProject, dropAutosave, notify, refreshTextures, warnIfMismatch],
   );
 
   const save = useCallback(() => {
@@ -846,7 +882,23 @@ export default function App() {
     const drop = (e: DragEvent) => {
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
-      importFiles(e.dataTransfer.files);
+      const files = [...e.dataTransfer.files];
+      const zip = files.find((f) => f.name.toLowerCase().endsWith(".zip"));
+      if (zip) {
+        if (!mod) {
+          notify("Choisis d'abord le dossier du mod, puis glisse à nouveau le pack.", "warn");
+          setSetupOpen(true);
+          return;
+        }
+        saveTemp(zip)
+          .then((p) => {
+            setDropZip(p);
+            setDialog("packImport");
+          })
+          .catch((err) => notify(`Pack illisible : ${err}`, "error"));
+        return;
+      }
+      importFiles(files);
     };
     const paste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement;
@@ -863,7 +915,7 @@ export default function App() {
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [importFiles, doc]);
+  }, [importFiles, doc, mod, notify]);
 
   // Messages du moteur (outil impossible sur ce calque, etc.) affichés en bulle.
   useEffect(() => {
@@ -915,7 +967,7 @@ export default function App() {
         else if (k === "s" && e.shiftKey) saveProject(true);
         else if (k === "s" && e.altKey) saveProject(false);
         else if (k === "s") save();
-        else if (k === "n") setDialog("new");
+        else if (k === "n" && !e.shiftKey) setDialog("new");
         else if (k === "o") openFileDialog();
         else if (k === "i" && !e.shiftKey) importRef.current?.click();
         else if (k === "0") setFitSignal((n) => n + 1);
@@ -924,6 +976,7 @@ export default function App() {
         else if (k === "c" && e.shiftKey) toggleCompare();
         else if (k === "n" && e.shiftKey) setDialog("generator");
         else if (k === "a" && e.shiftKey) openAi("generate");
+        else if (k === "r" && e.shiftKey) reloadInGame();
         else if (k === "e" && e.shiftKey) openEffects();
         else if (k === "b" && e.shiftKey) {
           if (mod) setDialog("batch");
@@ -977,7 +1030,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView, mod, toggleCompare]);
+  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView, mod, toggleCompare, reloadInGame]);
 
   // ---------- panneaux du dock ----------
 
@@ -1011,6 +1064,7 @@ export default function App() {
           onCreateFromGame={createFromGame}
           issues={modIssues}
           onCheck={() => setDialog("check")}
+          onToggle={toggleModTexture}
         />
       ),
     },
@@ -1074,6 +1128,8 @@ export default function App() {
         { label: "Enregistrer le projet", shortcut: "Ctrl+Alt+S", onClick: () => saveProject(false), disabled: !doc },
         { label: "Enregistrer le projet sous…", shortcut: "Ctrl+Maj+S", onClick: () => saveProject(true), disabled: !doc },
         { label: "Exporter une copie (PNG, JPG, TGA…)…", onClick: exportCopy, disabled: !doc },
+        { separator: true },
+        { label: "Recharger les textures dans le jeu", shortcut: "Ctrl+Maj+R", onClick: () => reloadInGame() },
         { separator: true },
         { label: "Importer une image…", shortcut: "Ctrl+I", onClick: () => importRef.current?.click() },
         { separator: true },
@@ -1285,6 +1341,7 @@ export default function App() {
               <SplitSquareHorizontal size={16} />
             </button>
           )}
+          <button onClick={() => reloadInGame()} title={`Recharger les textures dans le jeu (Ctrl+Maj+R, envoie ${settings.gameReloadKey || "F5"} au jeu)`}><RefreshCw size={16} /></button>
           <button disabled={!mod} onClick={() => setDialog("check")} title="Vérifier le mod (Ctrl+Maj+V)"><ShieldCheck size={16} /></button>
           <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
           <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
@@ -1428,7 +1485,7 @@ export default function App() {
               )}
               <ul className="tips muted small">
                 <li>Le nom du fichier doit être celui de l'asset du jeu (ex. <code>T_PaperBagAlbedoClosed</code>).</li>
-                <li>Après l'enregistrement, appuie sur <kbd>F5</kbd> dans le jeu pour recharger les textures.</li>
+                <li>Après l'enregistrement, appuie sur <kbd>F5</kbd> dans le jeu (ou <kbd>Ctrl+Maj+R</kbd> ici) pour recharger les textures.</li>
                 <li>Les panneaux se déplacent par glisser-déposer de leur titre, et se réaffichent via le menu Affichage.</li>
               </ul>
             </div>
@@ -1529,11 +1586,15 @@ export default function App() {
       {(dialog === "packExport" || dialog === "packImport") && mod && (
         <PackDialog
           texturesDir={mod.texturesDir}
-          textures={textures}
+          textures={textures.filter((t) => !t.disabled)}
           initialTab={dialog === "packImport" ? "import" : "export"}
+          initialZip={dialog === "packImport" ? dropZip : null}
           notify={notify}
           onInstalled={refreshTextures}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setDialog(null);
+            setDropZip(null);
+          }}
         />
       )}
       {dialog === "generator" && (

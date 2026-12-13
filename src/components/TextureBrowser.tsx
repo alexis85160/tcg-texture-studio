@@ -11,6 +11,7 @@ import {
   List,
   Package,
   Plus,
+  Power,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -46,6 +47,8 @@ interface Props {
   /** Problèmes trouvés par la vérification du mod, par chemin (en minuscules). */
   issues?: Map<string, ModIssue[]>;
   onCheck?: () => void;
+  /** Met en pause ou réactive une texture du mod (`.png` ↔ `.png.off`). */
+  onToggle?: (t: TextureEntry) => void;
 }
 
 const SEV_RANK = { error: 0, warning: 1, info: 2 } as const;
@@ -372,11 +375,16 @@ function FavStar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
-function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame, issues, onCheck }: Props & Shared & { findInGame: (n: string) => void }) {
+function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, prefs, setPrefs, favs, setCtx, findInGame, issues, onCheck, onToggle }: Props & Shared & { findInGame: (n: string) => void }) {
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState("");
   const [favOnly, setFavOnly] = useState(false);
   const [problemsOnly, setProblemsOnly] = useState(false);
+  const [offOnly, setOffOnly] = useState(false);
+  const offCount = useMemo(() => textures.filter((t) => t.disabled).length, [textures]);
+  useEffect(() => {
+    if (!offCount) setOffOnly(false);
+  }, [offCount]);
   const issueOf = (t: TextureEntry) => issues?.get(t.path.toLowerCase());
   const problemCount = useMemo(
     () => textures.filter((t) => issues?.get(t.path.toLowerCase())?.some((i) => i.severity !== "info")).length,
@@ -400,13 +408,14 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
         (!folder || t.relPath.startsWith(folder + "/")) &&
         (!q || t.relPath.toLowerCase().includes(q)) &&
         (!favOnly || favs.has(t.name)) &&
-        (!problemsOnly || !!issues?.get(t.path.toLowerCase())?.length),
+        (!problemsOnly || !!issues?.get(t.path.toLowerCase())?.length) &&
+        (!offOnly || t.disabled),
     );
     if (sort === "recent") list.sort((a, b) => b.modified - a.modified);
     else if (sort === "size") list.sort((a, b) => b.size - a.size);
     else list.sort((a, b) => a.relPath.localeCompare(b.relPath, "fr", { sensitivity: "base" }));
     return list;
-  }, [textures, query, folder, favOnly, favs, sort, problemsOnly, issues]);
+  }, [textures, query, folder, favOnly, favs, sort, problemsOnly, offOnly, issues]);
 
   const menu = (e: React.MouseEvent, t: TextureEntry) => {
     e.preventDefault();
@@ -417,6 +426,12 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
         { label: "Ouvrir", icon: <FolderOpen size={14} />, onClick: () => onOpen(t) },
         { label: "Voir l'original dans le jeu", icon: <Gamepad2 size={14} />, onClick: () => findInGame(t.name) },
         { label: favs.has(t.name) ? "Retirer des favoris" : "Ajouter aux favoris", icon: <Star size={14} />, onClick: () => favs.toggle(t.name) },
+        {
+          label: t.disabled ? "Réactiver dans le jeu" : "Désactiver dans le jeu (sans supprimer)",
+          icon: <Power size={14} />,
+          onClick: () => onToggle?.(t),
+          hidden: !onToggle,
+        },
         { label: "Copier le nom", icon: <Clipboard size={14} />, onClick: () => copy(t.name) },
         { label: "Afficher dans l'Explorateur", icon: <FolderOpen size={14} />, onClick: () => reveal(t.path), hidden: !isDesktop },
       ],
@@ -436,6 +451,15 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
               onDoubleClick={onCheck}
             >
               <ShieldAlert size={14} /> {problemCount}
+            </button>
+          )}
+          {offCount > 0 && (
+            <button
+              className={`problems-btn off-btn ${offOnly ? "on" : ""}`}
+              title={`${offCount} texture(s) désactivée(s) : le jeu les ignore. Clic : n'afficher qu'elles. Clic droit sur une texture pour la réactiver.`}
+              onClick={() => setOffOnly((v) => !v)}
+            >
+              <Power size={14} /> {offCount}
             </button>
           )}
           <button className="icon" title="Actualiser la liste" onClick={onRefresh}><RefreshCw size={15} /></button>
@@ -469,10 +493,10 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
         {filtered.map((t) => (
           <button
             key={t.path}
-            className={`texture-card ${activePath === t.path ? "active" : ""}`}
+            className={`texture-card ${activePath === t.path ? "active" : ""} ${t.disabled ? "off" : ""}`}
             onClick={() => onOpen(t)}
             onContextMenu={(e) => menu(e, t)}
-            title={`${t.relPath}\n${formatSize(t.size)} · modifiée ${new Date(t.modified).toLocaleString("fr-FR")}`}
+            title={`${t.relPath}${t.disabled ? "\nDÉSACTIVÉE : le jeu l'ignore (clic droit pour la réactiver)" : ""}\n${formatSize(t.size)} · modifiée ${new Date(t.modified).toLocaleString("fr-FR")}`}
           >
             <Thumb path={t.path} version={t.modified} />
             <span className="card-text">
@@ -486,6 +510,7 @@ function ModTab({ textures, loading, activePath, onOpen, onRefresh, onReveal, pr
             </span>
             <FavStar on={favs.has(t.name)} onToggle={() => favs.toggle(t.name)} />
             <IssueDot list={issueOf(t)} inline={prefs.view === "list"} />
+            {t.disabled && <span className="off-badge">OFF</span>}
           </button>
         ))}
         {!loading && textures.length === 0 && (

@@ -1,7 +1,7 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Download, PackageOpen, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   exportPack,
   fileUrl,
@@ -76,6 +76,7 @@ export function PackDialog({
   texturesDir,
   textures,
   initialTab = "export",
+  initialZip,
   onInstalled,
   onClose,
   notify,
@@ -83,6 +84,8 @@ export function PackDialog({
   texturesDir: string;
   textures: TextureEntry[];
   initialTab?: Tab;
+  /** Pack glissé dans la fenêtre : on l'ouvre directement. */
+  initialZip?: string | null;
   onInstalled: () => void;
   onClose: () => void;
   notify: (text: string, kind?: "ok" | "error" | "warn") => void;
@@ -155,7 +158,15 @@ export function PackDialog({
 
   const pickZip = async () => {
     const p = await openDialog({ title: "Installer un pack", filters: [{ name: "Pack de textures", extensions: ["zip"] }] });
-    if (typeof p !== "string") return;
+    if (typeof p === "string") loadZip(p);
+  };
+
+  useEffect(() => {
+    if (initialZip) loadZip(initialZip);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialZip]);
+
+  async function loadZip(p: string) {
     setBusy(true);
     try {
       const i = await inspectPack(p, texturesDir);
@@ -168,7 +179,7 @@ export function PackDialog({
     } finally {
       setBusy(false);
     }
-  };
+  }
 
   const doInstall = async () => {
     if (!zip || !info) return;

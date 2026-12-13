@@ -1567,6 +1567,42 @@ button:has(> svg) {
 .problems-btn.on {
   background: color-mix(in srgb, #ffb547 18%, transparent) !important;
 }
+.problems-btn.off-btn {
+  color: var(--muted) !important;
+  border-color: var(--line) !important;
+}
+.problems-btn.off-btn.on {
+  color: var(--text) !important;
+  background: color-mix(in srgb, var(--muted) 22%, transparent) !important;
+}
+/* texture du mod mise en pause (.png.off) */
+.texture-card {
+  position: relative;
+}
+.texture-card.off .thumb {
+  filter: grayscale(1) brightness(0.6);
+}
+.texture-card.off .texture-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.off-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: #5b5f6b;
+  pointer-events: none;
+}
+.texture-list .off-badge {
+  position: static;
+  margin-left: auto;
+}
 .compare-tags.peek {
   padding: 4px 12px;
   color: var(--accent);
@@ -2551,4 +2587,55 @@ button:has(> svg) {
 }
 .fx-reset {
   align-self: flex-start;
+}
+
+/* ---------- lot : export, renommage, ON/OFF ---------- */
+.batch-modes {
+  flex-wrap: wrap;
+}
+.batch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.rename-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 6px);
+  background: var(--input);
+  font-size: 12px;
+}
+.rename-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+}
+.rename-row.changed {
+  color: var(--text);
+}
+.rename-row.changed > span:nth-child(3) {
+  color: var(--accent);
+}
+.rename-row.clash > span:nth-child(3) {
+  color: #ff6b6b;
+}
+.off-badge.inline {
+  position: static;
+}
+.batch-form .row > .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.batch-form .field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }

@@ -183,6 +183,10 @@ export interface Settings {
   animations: boolean;
   /** Rouvrir la dernière texture ou le dernier projet au lancement. */
   restoreSession?: boolean;
+  /** Après Ctrl+S dans le mod, envoyer la touche de rechargement au jeu. */
+  autoReloadGame?: boolean;
+  /** Touche de rechargement de TextureReplacer (F5 par défaut). */
+  gameReloadKey?: string;
   /** Version du format des préférences (migrations). */
   v?: number;
 }

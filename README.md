@@ -3,7 +3,22 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.18.0)
+## Ce que fait la version actuelle (0.19.0)
+
+**Confort au quotidien (0.19)**
+
+- **Recharger dans le jeu** sans quitter l'éditeur : bouton dans la barre du haut, Ctrl+Maj+R ou
+  menu Fichier. L'appli passe le jeu au premier plan, lui envoie F5 puis revient. Dans les
+  paramètres : rechargement automatique après chaque Ctrl+S (expérimental) et choix de la touche
+  si tu as changé celle de TextureReplacer.
+- **Désactiver une texture sans la supprimer** : clic droit › « Désactiver dans le jeu ». Le
+  fichier devient `nom.png.off`, le jeu l'ignore et remet l'original. Les textures désactivées
+  sont grisées avec un badge OFF, et un bouton les filtre.
+- **Glisser un pack .zip** dans la fenêtre ouvre directement l'installateur de pack.
+- **Traitement par lot** (Ctrl+Maj+B) avec 4 modes : Couleurs, **Exporter** (PNG, JPG, WebP,
+  TGA, BMP, TIFF, taille réduite au choix, sous-dossiers gardés), **Renommer** (préfixe, suffixe,
+  chercher/remplacer, casse, aperçu avant/après et conflits signalés) et **ON / OFF**.
+- Correction : Ctrl+Maj+N ouvrait « Nouveau projet » au lieu du générateur.
 
 **Effets en 1 clic (0.18, phase 7)**
 
@@ -249,6 +264,7 @@ Pour commencer : crée une clé sur platform.stability.ai, puis IA › Clé API 
 | Ctrl+Maj+B / Ctrl+Maj+N | Traitement par lot / générateur |
 | Ctrl+Maj+A | Atelier IA |
 | Ctrl+Maj+E | Galerie d'effets |
+| Ctrl+Maj+R | Recharger les textures dans le jeu |
 | ² ou < (maintenu) | Voir l'original du jeu |
 
 

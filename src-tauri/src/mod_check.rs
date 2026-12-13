@@ -246,7 +246,10 @@ pub fn rename_in_place(path: &Path, new_stem: &str) -> Result<String, String> {
     if new_stem.is_empty() || new_stem.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) || new_stem.contains("..") {
         return Err("Nom invalide.".into());
     }
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "png".into());
+    let mut ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "png".into());
+    if path.to_string_lossy().to_lowercase().ends_with(".png.off") {
+        ext = "png.off".into(); // texture désactivée : elle le reste
+    }
     let dir = path.parent().ok_or("Chemin invalide.")?;
     let target = dir.join(format!("{new_stem}.{ext}"));
     if target.exists() && target.to_string_lossy().to_lowercase() != path.to_string_lossy().to_lowercase() {
