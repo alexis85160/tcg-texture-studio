@@ -490,6 +490,14 @@ async fn find_game_models(root: String, texture: String) -> Result<Vec<game_asse
         .map_err(|e| e.to_string())?
 }
 
+/// Toutes les textures d'origine du jeu (pour démarrer un projet à partir d'elles).
+#[tauri::command]
+async fn list_game_textures(root: String) -> Result<Vec<game_assets::GameTexture>, String> {
+    tauri::async_runtime::spawn_blocking(move || with_index(&root, false, |i| i.list_textures()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -509,7 +517,8 @@ pub fn run() {
             list_files,
             file_exists,
             index_game_assets,
-            find_game_models
+            find_game_models,
+            list_game_textures
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

@@ -100,3 +100,14 @@ export const savedAssetsDir = () => localStorage.getItem(ASSETS_KEY);
 export const saveAssetsDir = (dir: string | null) => (dir ? localStorage.setItem(ASSETS_KEY, dir) : localStorage.removeItem(ASSETS_KEY));
 /** Dossier d'export AssetRipper attendu à côté des données du jeu. */
 export const defaultAssetsDir = (gameDir: string) => joinPath(gameDir, "Card Shop Simulator_Data", "assetripper");
+
+export interface GameTexture {
+  name: string;
+  path: string;
+  size: number;
+  hasModel: boolean;
+  models: string[];
+}
+
+/** Toutes les textures d'origine du jeu trouvées dans l'export AssetRipper. */
+export const listGameTextures = (root: string) => invoke<GameTexture[]>("list_game_textures", { root });

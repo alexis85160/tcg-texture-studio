@@ -22,7 +22,7 @@ import MenuBar, { type Menu } from "./components/MenuBar";
 import Splash from "./components/Splash";
 import logoUrl from "./assets/logo.webp";
 import ThemeEditor from "./components/ThemeEditor";
-import TextureBrowser from "./components/TextureBrowser";
+import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
   appDataDir,
@@ -36,6 +36,7 @@ import {
   resolveMod,
   writeTexture,
   type FileEntry,
+  type GameTexture,
   type ModInfo,
   type TextureEntry,
 } from "./lib/api";
@@ -167,6 +168,7 @@ export default function App() {
   const onUvLayout = useCallback((layout: UvLayout | null, flipY: boolean) => setUvLayout(layout ? { layout, flipY } : null), []);
 
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [browserTab, setBrowserTab] = useState<BrowserTab>("mod");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [autosaves, setAutosaves] = useState<FileEntry[]>([]);
   const [autosaveDir, setAutosaveDir] = useState<string | null>(null);
@@ -429,6 +431,40 @@ export default function App() {
     });
     if (typeof picked === "string") openPath(picked);
   }, [openPath]);
+
+  // Nouveau projet à partir d'une texture d'origine du jeu (export AssetRipper).
+  const createFromGame = useCallback(
+    async (t: GameTexture) => {
+      const existing = textures.find((x) => x.name.toLowerCase() === t.name.toLowerCase());
+      if (existing) {
+        const fresh = await ask(
+          `Le mod contient déjà « ${existing.relPath} ». Repartir de la texture d'origine du jeu ? (Annuler ouvre la version du mod)`,
+          { title: "Texture déjà dans le mod", kind: "info", okLabel: "Repartir de l'original", cancelLabel: "Ouvrir la version du mod" },
+        );
+        if (!fresh) {
+          openTexture(existing);
+          return;
+        }
+      }
+      if (!(await confirmDiscard())) return;
+      try {
+        const img = await bytesToImage(await readFile(t.path));
+        const d = EditorDocument.fromImage(img, t.name, "Original du jeu");
+        d.addLayer("Modifications");
+        d.filePath = existing ? existing.path : mod ? joinPath(mod.texturesDir, t.name + ".png") : null;
+        d.dirty = true;
+        replaceDoc(d);
+        notify(
+          `Nouveau projet « ${t.name} » (${img.width}×${img.height}). ${
+            t.hasModel ? "Le modèle 3D du jeu est chargé dans la vue 3D. " : ""
+          }Ctrl+S l'enregistre dans le mod sous ce nom.`,
+        );
+      } catch (e) {
+        notify(`Impossible de lire ${t.path} : ${e instanceof Error ? e.message : e}`, "error");
+      }
+    },
+    [textures, openTexture, confirmDiscard, replaceDoc, mod, notify],
+  );
 
   const createTexture = useCallback(
     async (o: { name: string; width: number; height: number; background: string | null }) => {
@@ -700,11 +736,21 @@ export default function App() {
 
   // ---------- panneaux du dock ----------
 
+  const showGameTextures = () => {
+    if (!mod) {
+      setSetupOpen(true);
+      return;
+    }
+    setBrowserTab("game");
+    if (dock.layout.hidden.textures) dock.toggle("hidden", "textures");
+    if (dock.layout.collapsed?.textures) dock.toggle("collapsed", "textures");
+  };
+
   const needDoc = (node: React.ReactNode) => (doc ? node : <p className="muted small pad">Ouvre une texture pour utiliser ce panneau.</p>);
   const panels: Record<string, PanelDef> = {
     textures: {
       id: "textures",
-      title: "Textures du mod",
+      title: "Textures",
       grow: true,
       render: () => (
         <TextureBrowser
@@ -714,6 +760,10 @@ export default function App() {
           onOpen={openTexture}
           onRefresh={refreshTextures}
           onReveal={() => mod && revealItemInDir(mod.texturesDir)}
+          tab={browserTab}
+          onTab={setBrowserTab}
+          gameDir={mod?.gameDir ?? null}
+          onCreateFromGame={createFromGame}
         />
       ),
     },
@@ -730,6 +780,7 @@ export default function App() {
       label: "Fichier",
       items: [
         { label: "Nouveau projet…", shortcut: "Ctrl+N", onClick: () => setDialog("new") },
+        { label: "Nouveau projet depuis une texture du jeu…", onClick: showGameTextures },
         { label: "Ouvrir…", shortcut: "Ctrl+O", onClick: openFileDialog },
         {
           label: "Projets récents",
@@ -1003,9 +1054,10 @@ export default function App() {
               <h1>
                 Bienvenue dans <span className="brand-gradient">TCG Texture Studio</span>
               </h1>
-              <p>Choisis une texture dans le panneau « Textures du mod », ouvre un projet, ou glisse une image dans la fenêtre.</p>
+              <p>Pars d'une texture d'origine du jeu (onglet « Jeu » du panneau Textures), reprends une texture du mod, ouvre un projet, ou glisse une image dans la fenêtre.</p>
               <div className="row gap-s">
-                <button className="primary" onClick={() => setDialog("new")}>Nouveau projet</button>
+                <button className="primary" onClick={showGameTextures}>Partir d'une texture du jeu</button>
+                <button onClick={() => setDialog("new")}>Nouveau projet vide</button>
                 <button onClick={openFileDialog}>Ouvrir…</button>
                 <button onClick={() => importRef.current?.click()}>Importer une image</button>
               </div>

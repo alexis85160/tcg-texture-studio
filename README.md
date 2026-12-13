@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.6.2)
+## Ce que fait la version actuelle (0.7.0)
+
+**Nouveau projet depuis les textures du jeu (0.7)**
+
+- Le panneau Textures a deux onglets : « Mod » (textures déjà dans `objects_textures`) et « Jeu »
+  (toutes les textures d'origine de l'export AssetRipper).
+- Onglet Jeu : recherche par nom de texture ou de modèle, filtre « Avec modèle 3D » / « Toutes »,
+  cartes techniques (normales, masques…) masquées par défaut, badges « 3D » et « Dans le mod ».
+- Un clic crée un projet : l'original du jeu en calque de base verrouillable, un calque « Modifications »
+  au-dessus, et le bon nom de fichier pour le mod (Ctrl+S l'enregistre directement dans `objects_textures`).
+  Le modèle 3D du jeu et ses faces sont chargés automatiquement.
+- Accessible aussi par Fichier › « Nouveau projet depuis une texture du jeu… » et l'écran d'accueil.
 
 **Modèles du jeu (0.6)**
 

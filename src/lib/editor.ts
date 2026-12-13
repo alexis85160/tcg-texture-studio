@@ -291,9 +291,9 @@ export class EditorDocument {
     return doc;
   }
 
-  static fromImage(img: CanvasImageSource & { width: number; height: number }, name: string) {
+  static fromImage(img: CanvasImageSource & { width: number; height: number }, name: string, layerName = "Original") {
     const doc = new EditorDocument(img.width, img.height, name);
-    const layer = doc.makeNode("layer", "Original");
+    const layer = doc.makeNode("layer", layerName);
     const c = ctx2d(layer.canvas);
     c.drawImage(img, 0, 0);
     layer.version = c.getImageData(0, 0, img.width, img.height);

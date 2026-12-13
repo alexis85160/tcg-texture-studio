@@ -697,3 +697,55 @@ button:has(> svg) {
   color: var(--accent);
   vertical-align: -1px;
 }
+
+/* ---------- onglets Mod / Jeu du navigateur ---------- */
+.browser-tabs .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.game-card .thumb {
+  position: relative;
+}
+.game-card .card-new {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--bg, #111);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.15s, transform 0.15s;
+}
+.game-card:hover .card-new {
+  opacity: 1;
+  transform: scale(1);
+}
+.card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 0;
+}
+.card-badges .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.card-badges .badge.mod {
+  border-color: var(--accent);
+  color: var(--accent);
+}

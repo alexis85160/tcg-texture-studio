@@ -19,6 +19,8 @@ pub struct Index {
     root: PathBuf,
     /// nom de texture en minuscules → guids
     textures: HashMap<String, Vec<String>>,
+    /// fichiers image : (nom, chemin, taille, guid)
+    texture_files: Vec<(String, String, u64, String)>,
     /// guid de matériau → (nom, guids des textures)
     materials: HashMap<String, (String, Vec<String>)>,
     /// guid de mesh → (nom, chemin)
@@ -37,6 +39,18 @@ pub struct ModelMatch {
     pub slot: usize,
     pub material: String,
     pub uses: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameTexture {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    /// Utilisée par un modèle 3D du jeu (aperçu 3D et faces disponibles).
+    pub has_model: bool,
+    /// Noms des modèles qui l'utilisent (au plus 3).
+    pub models: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -210,7 +224,10 @@ pub fn build(root: &Path) -> Result<Index, String> {
             let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base);
             if IMAGE_EXT.contains(&ext) {
                 if let Some(g) = meta_guid(p) {
-                    idx.textures.entry(stem.to_lowercase()).or_default().push(g);
+                    idx.textures.entry(stem.to_lowercase()).or_default().push(g.clone());
+                    let img = p.with_file_name(base);
+                    let size = fs::metadata(&img).map(|m| m.len()).unwrap_or(0);
+                    idx.texture_files.push((stem.to_string(), img.to_string_lossy().into_owned(), size, g));
                 }
             } else if ext == "mat" {
                 let mat = p.with_file_name(base);
@@ -355,6 +372,40 @@ impl Index {
         }
         merged.sort_by(|a, b| b.uses.cmp(&a.uses).then(a.mesh_name.cmp(&b.mesh_name)));
         merged
+    }
+
+    /// Toutes les textures d'origine du jeu, avec les modèles qui les utilisent.
+    pub fn list_textures(&self) -> Vec<GameTexture> {
+        // guid de texture → noms de meshes
+        let mut mat_meshes: HashMap<&String, Vec<&String>> = HashMap::new();
+        for (mesh, mat, _) in self.links.keys() {
+            if let Some((name, _)) = self.meshes.get(mesh) {
+                mat_meshes.entry(mat).or_default().push(name);
+            }
+        }
+        let mut tex_models: HashMap<&String, Vec<String>> = HashMap::new();
+        for (mg, (_, texs)) in &self.materials {
+            if let Some(names) = mat_meshes.get(mg) {
+                for t in texs {
+                    let e = tex_models.entry(t).or_default();
+                    for n in names {
+                        if !e.contains(n) {
+                            e.push((*n).clone());
+                        }
+                    }
+                }
+            }
+        }
+        let mut out: Vec<GameTexture> = self
+            .texture_files
+            .iter()
+            .map(|(name, path, size, guid)| {
+                let models = tex_models.get(guid).cloned().unwrap_or_default();
+                GameTexture { name: name.clone(), path: path.clone(), size: *size, has_model: !models.is_empty(), models: models.into_iter().take(3).collect() }
+            })
+            .collect();
+        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out
     }
 
     pub fn root(&self) -> &Path {
