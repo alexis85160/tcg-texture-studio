@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FolderOpen, RefreshCw } from "lucide-react";
 import { fileUrl, type TextureEntry } from "../lib/api";
 
 interface Props {
@@ -41,8 +42,8 @@ export default function TextureBrowser({ textures, loading, activePath, onOpen, 
       <div className="panel-head">
         <span className="muted small">objects_textures</span>
         <div className="row gap-s">
-          <button className="icon" title="Actualiser la liste" onClick={onRefresh}>⟳</button>
-          <button className="icon" title="Ouvrir le dossier dans l'Explorateur" onClick={onReveal}>📂</button>
+          <button className="icon" title="Actualiser la liste" onClick={onRefresh}><RefreshCw size={15} /></button>
+          <button className="icon" title="Ouvrir le dossier dans l'Explorateur" onClick={onReveal}><FolderOpen size={15} /></button>
         </div>
       </div>
       <input

@@ -1,39 +1,40 @@
+import { ArrowLeftRight, Blend, Brush, Circle, CircleDashed, Copy, Droplet, Eraser, Flame, Hexagon, Lasso, LassoSelect, Move, PaintBucket, PenTool, Pencil, Pipette, Redo2, Slash, SprayCan, Square, SquareDashed, Stamp, Sun, Triangle, Type, Undo2, WandSparkles, type LucideIcon } from "lucide-react";
 import type { Adjustments, EditorDocument, Tool, ToolSettings } from "../lib/editor";
 
 export interface ToolDef {
   id: Tool;
-  icon: string;
+  icon: LucideIcon;
   label: string;
   key: string;
   group: "select" | "paint" | "shape" | "retouch" | "misc";
 }
 
 export const TOOLS: ToolDef[] = [
-  { id: "move", icon: "✥", label: "Déplacer", key: "V", group: "select" },
-  { id: "selRect", icon: "⬚", label: "Sélection rectangulaire", key: "M", group: "select" },
-  { id: "selEllipse", icon: "◌", label: "Sélection elliptique", key: "Q", group: "select" },
-  { id: "lasso", icon: "➰", label: "Lasso", key: "F", group: "select" },
-  { id: "polyLasso", icon: "⬠", label: "Lasso polygonal", key: "Z", group: "select" },
-  { id: "wand", icon: "🪄", label: "Baguette magique", key: "W", group: "select" },
-  { id: "brush", icon: "🖌", label: "Pinceau", key: "B", group: "paint" },
-  { id: "pencil", icon: "✏", label: "Crayon", key: "N", group: "paint" },
-  { id: "airbrush", icon: "💨", label: "Aérographe", key: "A", group: "paint" },
-  { id: "eraser", icon: "🩹", label: "Gomme", key: "E", group: "paint" },
-  { id: "fill", icon: "🪣", label: "Pot de peinture", key: "G", group: "paint" },
-  { id: "gradient", icon: "▤", label: "Dégradé", key: "D", group: "paint" },
-  { id: "text", icon: "T", label: "Texte", key: "T", group: "shape" },
-  { id: "line", icon: "╱", label: "Ligne", key: "L", group: "shape" },
-  { id: "rect", icon: "▭", label: "Rectangle", key: "U", group: "shape" },
-  { id: "ellipse", icon: "⬭", label: "Ellipse", key: "O", group: "shape" },
-  { id: "polygon", icon: "⬡", label: "Polygone", key: "Y", group: "shape" },
-  { id: "pen", icon: "✒", label: "Plume (courbes)", key: "P", group: "shape" },
-  { id: "stamp", icon: "⎔", label: "Tampon", key: "S", group: "retouch" },
-  { id: "clone", icon: "⧉", label: "Clone", key: "C", group: "retouch" },
-  { id: "blur", icon: "💧", label: "Flou", key: "R", group: "retouch" },
-  { id: "sharpen", icon: "△", label: "Netteté", key: "H", group: "retouch" },
-  { id: "dodge", icon: "☀", label: "Densité − (éclaircir)", key: "J", group: "retouch" },
-  { id: "burn", icon: "🔥", label: "Densité + (assombrir)", key: "K", group: "retouch" },
-  { id: "picker", icon: "🎯", label: "Pipette", key: "I", group: "misc" },
+  { id: "move", icon: Move, label: "Déplacer", key: "V", group: "select" },
+  { id: "selRect", icon: SquareDashed, label: "Sélection rectangulaire", key: "M", group: "select" },
+  { id: "selEllipse", icon: CircleDashed, label: "Sélection elliptique", key: "Q", group: "select" },
+  { id: "lasso", icon: Lasso, label: "Lasso", key: "F", group: "select" },
+  { id: "polyLasso", icon: LassoSelect, label: "Lasso polygonal", key: "Z", group: "select" },
+  { id: "wand", icon: WandSparkles, label: "Baguette magique", key: "W", group: "select" },
+  { id: "brush", icon: Brush, label: "Pinceau", key: "B", group: "paint" },
+  { id: "pencil", icon: Pencil, label: "Crayon", key: "N", group: "paint" },
+  { id: "airbrush", icon: SprayCan, label: "Aérographe", key: "A", group: "paint" },
+  { id: "eraser", icon: Eraser, label: "Gomme", key: "E", group: "paint" },
+  { id: "fill", icon: PaintBucket, label: "Pot de peinture", key: "G", group: "paint" },
+  { id: "gradient", icon: Blend, label: "Dégradé", key: "D", group: "paint" },
+  { id: "text", icon: Type, label: "Texte", key: "T", group: "shape" },
+  { id: "line", icon: Slash, label: "Ligne", key: "L", group: "shape" },
+  { id: "rect", icon: Square, label: "Rectangle", key: "U", group: "shape" },
+  { id: "ellipse", icon: Circle, label: "Ellipse", key: "O", group: "shape" },
+  { id: "polygon", icon: Hexagon, label: "Polygone", key: "Y", group: "shape" },
+  { id: "pen", icon: PenTool, label: "Plume (courbes)", key: "P", group: "shape" },
+  { id: "stamp", icon: Stamp, label: "Tampon", key: "S", group: "retouch" },
+  { id: "clone", icon: Copy, label: "Clone", key: "C", group: "retouch" },
+  { id: "blur", icon: Droplet, label: "Flou", key: "R", group: "retouch" },
+  { id: "sharpen", icon: Triangle, label: "Netteté", key: "H", group: "retouch" },
+  { id: "dodge", icon: Sun, label: "Densité − (éclaircir)", key: "J", group: "retouch" },
+  { id: "burn", icon: Flame, label: "Densité + (assombrir)", key: "K", group: "retouch" },
+  { id: "picker", icon: Pipette, label: "Pipette", key: "I", group: "misc" },
 ];
 
 const SWATCHES = ["#000000", "#ffffff", "#e63946", "#f4a261", "#ffd166", "#06d6a0", "#118ab2", "#7b2cbf", "#ff70a6", "#8d6e63"];
@@ -62,7 +63,7 @@ export function Toolbar({
               title={`${t.label} (${t.key})`}
               onClick={() => setTool(t.id)}
             >
-              {t.icon}
+              <t.icon size={18} strokeWidth={1.9} />
             </button>
           ))}
         </div>
@@ -71,7 +72,7 @@ export function Toolbar({
         <input type="color" className="c1" value={settings.color} onChange={(e) => set({ color: e.target.value })} />
         <input type="color" className="c2" value={settings.color2} onChange={(e) => set({ color2: e.target.value })} />
         <button className="swap" title="Échanger (X)" onClick={() => set({ color: settings.color2, color2: settings.color })}>
-          ⇄
+          <ArrowLeftRight size={12} />
         </button>
       </div>
     </nav>
@@ -192,7 +193,7 @@ export function ToolOptions({ tool, settings: s, set, doc, onLoadStamp }: Option
             ))}
           </div>
           <Slider label="Contour progressif" value={s.feather} min={0} max={100} unit=" px" onChange={(v) => set({ feather: v })} />
-          <p className="muted small">Maj : ajouter · Alt : soustraire · Maj+Alt : intersection.</p>
+          <p className="muted small">Ctrl ou Maj maintenu : cumuler les sélections · Alt : soustraire · Ctrl+Alt : intersection.</p>
         </>
       )}
       {tool === "polyLasso" && <p className="muted small">Clique pour poser les points, double-clic ou Entrée pour fermer.</p>}
@@ -309,8 +310,8 @@ export function HistoryPanel({ doc }: { doc: EditorDocument }) {
           {past.length + future.length} étape{past.length + future.length > 1 ? "s" : ""} · {mb < 1 ? "<1" : Math.round(mb)} Mo
         </span>
         <div className="row gap-s">
-          <button className="icon" title="Annuler (Ctrl+Z)" disabled={!doc.canUndo} onClick={() => doc.undo()}>↶</button>
-          <button className="icon" title="Rétablir (Ctrl+Y)" disabled={!doc.canRedo} onClick={() => doc.redo()}>↷</button>
+          <button className="icon" title="Annuler (Ctrl+Z)" disabled={!doc.canUndo} onClick={() => doc.undo()}><Undo2 size={15} /></button>
+          <button className="icon" title="Rétablir (Ctrl+Y)" disabled={!doc.canRedo} onClick={() => doc.redo()}><Redo2 size={15} /></button>
         </div>
       </div>
       <ol className="history">

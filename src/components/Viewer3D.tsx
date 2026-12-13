@@ -2,6 +2,7 @@
 // et permet de peindre directement sur le modèle.
 
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { Brush, Camera, Crosshair } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -712,14 +713,14 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         )}
         <button onClick={() => fileRef.current?.click()} title="Importer un modèle OBJ, GLB, GLTF, FBX ou un mesh Unity .asset">Importer…</button>
         <button className={vs.paint ? "active-btn" : ""} onClick={() => set({ paint: !vs.paint })} title="Peindre sur le modèle avec l'outil actif (clic droit pour tourner)">
-          🖌 Peindre
+          <Brush size={15} /> Peindre
         </button>
         <span className="grow" />
         <button className={panel === "scene" ? "active-btn" : ""} onClick={() => setPanel(panel === "scene" ? null : "scene")}>Scène</button>
         <button className={panel === "material" ? "active-btn" : ""} onClick={() => setPanel(panel === "material" ? null : "material")}>Matériau</button>
         <button className={panel === "uv" ? "active-btn" : ""} onClick={() => setPanel(panel === "uv" ? null : "uv")}>UV</button>
-        <button onClick={resetCamera} title="Recadrer">⌖</button>
-        <button onClick={screenshot} title="Capture PNG">📷</button>
+        <button onClick={resetCamera} title="Recadrer"><Crosshair size={15} /></button>
+        <button onClick={screenshot} title="Capture PNG"><Camera size={15} /></button>
         <input ref={fileRef} type="file" accept=".obj,.glb,.gltf,.fbx,.asset" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importModel(f); }} />
         <input ref={hdrRef} type="file" accept=".hdr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importHdr(f); }} />
       </div>

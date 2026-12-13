@@ -1,4 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Moon, Redo2, Save, Settings as SettingsIcon, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -648,7 +649,7 @@ export default function App() {
       }
       if (doc && (k === "enter" || k === "escape" || k === "backspace" || k === "delete")) {
         if (doc.polyInProgress && (tool === "polygon" || tool === "polyLasso")) {
-          if (k === "enter") doc.finishPoly(tool, toolSettings, { shift: e.shiftKey, alt: e.altKey });
+          if (k === "enter") doc.finishPoly(tool, toolSettings, { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
           else if (k === "escape") doc.cancelOverlay();
           else doc.popPolyPoint();
           e.preventDefault();
@@ -861,12 +862,12 @@ export default function App() {
         </div>
         <MenuBar menus={menus} />
         <div className="quick">
-          <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)">↶</button>
-          <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)">↷</button>
-          <button onClick={toggleLightDark} title="Basculer clair / sombre (Ctrl+Maj+L)">{isDark ? "☀" : "☾"}</button>
-          <button onClick={() => setDialog("settings")} title="Paramètres (Ctrl+,)">⚙</button>
+          <button disabled={!doc?.canUndo} onClick={() => doc?.undo()} title="Annuler (Ctrl+Z)"><Undo2 size={16} /></button>
+          <button disabled={!doc?.canRedo} onClick={() => doc?.redo()} title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></button>
+          <button onClick={toggleLightDark} title="Basculer clair / sombre (Ctrl+Maj+L)">{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
+          <button onClick={() => setDialog("settings")} title="Paramètres (Ctrl+,)"><SettingsIcon size={16} /></button>
           <button className="primary" disabled={!doc} onClick={save} title="Ctrl+S">
-            Enregistrer dans le mod
+            <Save size={15} /> Enregistrer dans le mod
           </button>
         </div>
         <input

@@ -1,4 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { FileText, Palette, Star, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { detectGame, isDesktop } from "../lib/api";
 import { ACCENTS, THEMES, type Settings } from "../lib/settings";
@@ -312,7 +313,7 @@ export function SettingsDialog({
               >
                 <span className="theme-swatch" style={{ background: t.colors.bg }} />
                 {t.name}
-                {t.user && <span className="small"> ★</span>}
+                {t.user && <Star size={12} className="inline-icon" />}
               </button>
             ))}
           </div>
@@ -342,7 +343,7 @@ export function SettingsDialog({
         </div>
       )}
       <div className="row gap-s">
-        <button onClick={onOpenThemeEditor}>🎨 Éditeur de thèmes (JSON)…</button>
+        <button onClick={onOpenThemeEditor}><Palette size={15} /> Éditeur de thèmes (JSON)…</button>
         <label className="check">
           <input type="checkbox" checked={value.themeAccent} onChange={(e) => set({ themeAccent: e.target.checked })} /> Utiliser
           l'accent du thème s'il en a un
@@ -440,7 +441,7 @@ export function BackupsDialog({
         {filtered.map((b) => (
           <div key={b.path} className="backup-row">
             <div className="thumb checker small-thumb">
-              {/\.png$/i.test(b.name) ? <img src={fileUrl(b.path)} alt="" loading="lazy" /> : <span>📄</span>}
+              {/\.png$/i.test(b.name) ? <img src={fileUrl(b.path)} alt="" loading="lazy" /> : <FileText size={22} />}
             </div>
             <div className="grow backup-info">
               <strong>{b.name}</strong>
@@ -474,7 +475,7 @@ export function BackupsDialog({
                   load();
                 }}
               >
-                🗑
+                <Trash2 size={15} />
               </button>
             </div>
           </div>
@@ -522,7 +523,7 @@ export function RecoveryDialog({
                 Récupérer
               </button>
               <button className="icon danger" title="Supprimer" onClick={() => onDiscard(f)}>
-                🗑
+                <Trash2 size={15} />
               </button>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Contrast, Copy, CornerDownRight, Eye, EyeOff, Folder, FolderOpen, FolderPlus, Grid3x3, IndentDecrease, IndentIncrease, Lock, Merge, Plus, Sparkles, SquarePen, Trash2 } from "lucide-react";
 import type { BlendMode, DocNode, EditorDocument, LayerEffects } from "../lib/editor";
 
 const BLENDS: [BlendMode, string][] = [
@@ -37,15 +38,15 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
   return (
     <section className="section">
       <div className="layer-toolbar">
-        <button className="icon" title="Nouveau calque" onClick={() => doc.addLayer()}>＋</button>
-        <button className="icon" title="Nouveau groupe (contenant le calque actif)" onClick={() => doc.addGroup()}>📁</button>
-        <button className="icon" title="Dupliquer" onClick={() => doc.duplicateNode()}>⧉</button>
-        <button className="icon" title="Monter" onClick={() => doc.moveNode(1)}>↑</button>
-        <button className="icon" title="Descendre" onClick={() => doc.moveNode(-1)}>↓</button>
-        <button className="icon" title="Mettre dans le groupe voisin" onClick={() => doc.moveIntoGroup()}>⇥</button>
-        <button className="icon" title="Sortir du groupe" disabled={!active?.parentId} onClick={() => doc.moveOutOfGroup()}>⇤</button>
-        <button className="icon" title={active?.type === "group" ? "Aplatir le groupe" : "Fusionner vers le bas"} onClick={() => doc.mergeDown()}>⤓</button>
-        <button className="icon danger" title="Supprimer" onClick={() => doc.deleteNode()}>🗑</button>
+        <button className="icon" title="Nouveau calque" onClick={() => doc.addLayer()}><Plus size={16} /></button>
+        <button className="icon" title="Nouveau groupe (contenant le calque actif)" onClick={() => doc.addGroup()}><FolderPlus size={16} /></button>
+        <button className="icon" title="Dupliquer" onClick={() => doc.duplicateNode()}><Copy size={16} /></button>
+        <button className="icon" title="Monter" onClick={() => doc.moveNode(1)}><ArrowUp size={16} /></button>
+        <button className="icon" title="Descendre" onClick={() => doc.moveNode(-1)}><ArrowDown size={16} /></button>
+        <button className="icon" title="Mettre dans le groupe voisin" onClick={() => doc.moveIntoGroup()}><IndentIncrease size={16} /></button>
+        <button className="icon" title="Sortir du groupe" disabled={!active?.parentId} onClick={() => doc.moveOutOfGroup()}><IndentDecrease size={16} /></button>
+        <button className="icon" title={active?.type === "group" ? "Aplatir le groupe" : "Fusionner vers le bas"} onClick={() => doc.mergeDown()}><Merge size={16} /></button>
+        <button className="icon danger" title="Supprimer" onClick={() => doc.deleteNode()}><Trash2 size={16} /></button>
       </div>
 
       {active && (
@@ -74,7 +75,7 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
               title="Verrouiller tout"
               onClick={() => doc.updateNode(active.id, { locked: !active.locked }, active.locked ? "Déverrouiller" : "Verrouiller")}
             >
-              🔒 Verrou
+              <Lock size={13} /> Verrou
             </button>
             <button
               className={`chip ${active.lockAlpha ? "on" : ""}`}
@@ -82,25 +83,25 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
               disabled={active.type === "group"}
               onClick={() => doc.updateNode(active.id, { lockAlpha: !active.lockAlpha }, "Verrou de transparence")}
             >
-              ▦ Transparence
+              <Grid3x3 size={13} /> Transparence
             </button>
             <button className={`chip ${active.clip ? "on" : ""}`} title="Masque d'écrêtage sur le calque du dessous" onClick={() => doc.toggleClip()}>
-              ↳ Écrêtage
+              <CornerDownRight size={13} /> Écrêtage
             </button>
             <button className={`chip ${fxOpen ? "on" : ""}`} title="Effets : ombre, contour, lueur" onClick={() => setFxOpen(!fxOpen)}>
-              fx Effets
+              <Sparkles size={13} /> Effets
             </button>
           </div>
           <div className="row gap-s wrap">
             {!active.mask ? (
               <>
-                <button className="chip" onClick={() => doc.addMask(false)}>◐ Ajouter un masque</button>
-                {doc.selection && <button className="chip" onClick={() => doc.addMask(true)}>◐ Masque depuis la sélection</button>}
+                <button className="chip" onClick={() => doc.addMask(false)}><Contrast size={13} /> Ajouter un masque</button>
+                {doc.selection && <button className="chip" onClick={() => doc.addMask(true)}><Contrast size={13} /> Masque depuis la sélection</button>}
               </>
             ) : (
               <>
                 <button className={`chip ${doc.editingMask ? "on" : ""}`} onClick={() => doc.setEditingMask(!doc.editingMask)}>
-                  {doc.editingMask ? "✎ Édition du masque" : "✎ Éditer le masque"}
+                  <SquarePen size={13} /> {doc.editingMask ? "Édition du masque" : "Éditer le masque"}
                 </button>
                 <button
                   className="chip"
@@ -134,7 +135,7 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
                 doc.updateNode(n.id, { visible: !n.visible }, n.visible ? "Masquer" : "Afficher");
               }}
             >
-              {n.visible ? "👁" : "◌"}
+              {n.visible ? <Eye size={15} /> : <EyeOff size={15} />}
             </button>
             {n.type === "group" ? (
               <button
@@ -145,12 +146,12 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
                   doc.previewNode(n.id, { collapsed: !n.collapsed });
                 }}
               >
-                {n.collapsed ? "▸" : "▾"}
+                {n.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
               </button>
             ) : (
-              n.clip && <span className="clip-arrow">↳</span>
+              n.clip && <span className="clip-arrow"><CornerDownRight size={14} /></span>
             )}
-            {n.type === "group" ? <span className="group-icon">📁</span> : <Thumb canvas={n.canvas} version={n.version} />}
+            {n.type === "group" ? <span className="group-icon">{n.collapsed ? <Folder size={22} /> : <FolderOpen size={22} />}</span> : <Thumb canvas={n.canvas} version={n.version} />}
             {n.mask && (
               <span
                 className={`mask-thumb-wrap ${doc.editingMask && n.id === doc.activeId ? "editing" : ""} ${n.maskEnabled ? "" : "disabled"}`}
@@ -182,9 +183,9 @@ export default function LayersPanel({ doc }: { doc: EditorDocument }) {
               <span className="layer-name">{n.name}</span>
             )}
             <span className="layer-badges">
-              {n.locked && "🔒"}
-              {n.lockAlpha && "▦"}
-              {Object.values(n.effects).some((f) => f?.enabled) && "fx"}
+              {n.locked && <Lock size={12} />}
+              {n.lockAlpha && <Grid3x3 size={12} />}
+              {Object.values(n.effects).some((f) => f?.enabled) && <Sparkles size={12} />}
             </span>
           </li>
         ))}

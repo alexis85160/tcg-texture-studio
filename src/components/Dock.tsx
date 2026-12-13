@@ -3,6 +3,7 @@
 // les masquer, et redimensionner chaque colonne. La disposition est mémorisée.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftToLine, ArrowRightToLine, ChevronDown, ChevronRight, X } from "lucide-react";
 
 export type Side = "left" | "right";
 
@@ -25,6 +26,16 @@ export const DEFAULT_LAYOUT: DockLayout = {
 };
 
 const KEY = "ttsu.dockLayout";
+
+const MIN_W = 180;
+/** Place réservée à la barre d'outils et à la zone de travail. */
+const RESERVED = 90 + 360;
+
+/** Largeur d'une colonne, bornée pour ne jamais pousser l'interface hors de la fenêtre. */
+function clampWidth(w: number, otherColumn: number) {
+  const max = Math.max(MIN_W, Math.min(640, window.innerWidth - otherColumn - RESERVED));
+  return Math.round(Math.max(MIN_W, Math.min(max, w)));
+}
 
 export function loadLayout(allIds: string[]): DockLayout {
   let layout: DockLayout;
@@ -62,9 +73,25 @@ export function useDockLayout(allIds: string[]) {
 
   const setWidth = useCallback(
     (side: Side, w: number) =>
-      setLayout((l) => ({ ...l, [side === "left" ? "leftWidth" : "rightWidth"]: Math.max(180, Math.min(560, w)) })),
+      setLayout((l) => {
+        const other = side === "left" ? l.rightWidth : l.leftWidth;
+        return { ...l, [side === "left" ? "leftWidth" : "rightWidth"]: clampWidth(w, other) };
+      }),
     [],
   );
+
+  // Fenêtre plus petite : on réduit les colonnes pour que tout reste à l'écran.
+  useEffect(() => {
+    const fit = () =>
+      setLayout((l) => {
+        const left = clampWidth(l.leftWidth, MIN_W);
+        const right = clampWidth(l.rightWidth, left);
+        return left === l.leftWidth && right === l.rightWidth ? l : { ...l, leftWidth: left, rightWidth: right };
+      });
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
 
   const reset = useCallback(() => setLayout({ ...DEFAULT_LAYOUT, collapsed: {}, hidden: {} }), []);
 
@@ -185,7 +212,7 @@ export function DockColumn({ side, ids, width, panels, layout, onMove, onToggle,
                 title="Glisser pour déplacer le panneau, double-clic pour le replier"
               >
                 <button className="dock-btn" onClick={() => onToggle("collapsed", id)} title={collapsed ? "Déplier" : "Replier"}>
-                  {collapsed ? "▸" : "▾"}
+                  {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                 </button>
                 <span className="dock-title">{p.title}</span>
                 <button
@@ -193,10 +220,10 @@ export function DockColumn({ side, ids, width, panels, layout, onMove, onToggle,
                   title={side === "left" ? "Envoyer à droite" : "Envoyer à gauche"}
                   onClick={() => onMove(id, side === "left" ? "right" : "left", null)}
                 >
-                  {side === "left" ? "⇥" : "⇤"}
+                  {side === "left" ? <ArrowRightToLine size={14} /> : <ArrowLeftToLine size={14} />}
                 </button>
                 <button className="dock-btn" title="Masquer (réafficher via le menu Affichage)" onClick={() => onToggle("hidden", id)}>
-                  ✕
+                  <X size={14} />
                 </button>
               </header>
               {!collapsed && <div className="dock-body">{p.render()}</div>}

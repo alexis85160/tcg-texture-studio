@@ -1328,8 +1328,10 @@ export class EditorDocument {
   }
 
   private selectionModeFrom(s: ToolSettings, m: Modifiers): SelectionMode {
-    if (m.shift && m.alt) return "intersect";
-    if (m.shift) return "add";
+    // Maj ou Ctrl maintenu : on cumule les sélections.
+    const add = m.shift || m.ctrl;
+    if (add && m.alt) return "intersect";
+    if (add) return "add";
     if (m.alt) return "subtract";
     return s.selectionMode;
   }

@@ -616,3 +616,84 @@ input[type="checkbox"] {
     transition-duration: 1ms !important;
   }
 }
+
+/* ---------- icônes (lucide) ---------- */
+
+button svg,
+.chip svg,
+.menu-item svg {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+button:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.tool {
+  display: grid;
+  place-items: center;
+}
+.tool svg {
+  transition: transform var(--t-fast) var(--ease-spring);
+}
+.tool:hover:not(:disabled) svg {
+  transform: scale(1.12);
+}
+.tool.active svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.chip.on svg {
+  color: var(--accent);
+}
+.layer-badges {
+  display: inline-flex;
+  gap: 3px;
+  color: var(--muted);
+}
+.group-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--accent);
+}
+.clip-arrow {
+  display: inline-flex;
+  color: var(--accent-2);
+}
+.icon.eye {
+  color: var(--muted);
+}
+.layers li.active .icon.eye {
+  color: var(--text);
+}
+.dock-btn {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.dock-btn:hover {
+  color: var(--text);
+}
+.menu-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  color: var(--accent);
+}
+.menu-arrow {
+  display: inline-flex;
+  color: var(--muted);
+}
+.inline-icon {
+  margin-left: 4px;
+  color: var(--accent);
+  vertical-align: -1px;
+}

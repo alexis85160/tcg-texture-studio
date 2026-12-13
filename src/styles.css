@@ -1380,3 +1380,32 @@ input[type="color"] {
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
+
+/* Le contenu ne doit jamais élargir la fenêtre au-delà de l'écran. */
+.app,
+.main {
+  min-width: 0;
+  overflow: hidden;
+}
+.main > .workspace,
+.view-split,
+.view-split > .pane {
+  min-width: 0;
+  overflow: hidden;
+}
+.doc-tab {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.doc-tab > .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dock-wrap {
+  max-width: calc(100vw - 450px);
+}
+.dock {
+  overflow-x: hidden;
+}

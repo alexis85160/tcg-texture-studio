@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Check, ChevronRight } from "lucide-react";
 
 export type MenuItem =
   | { label: string; shortcut?: string; onClick: () => void; disabled?: boolean; checked?: boolean }
@@ -19,7 +20,7 @@ function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
           return (
             <div key={i} className={`menu-item has-sub ${item.disabled || !item.submenu.length ? "disabled" : ""}`}>
               <span>{item.label}</span>
-              <span className="menu-arrow">▸</span>
+              <span className="menu-arrow"><ChevronRight size={14} /></span>
               {item.submenu.length > 0 && !item.disabled && (
                 <div className="submenu">
                   <Items items={item.submenu} close={close} />
@@ -38,7 +39,7 @@ function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
               item.onClick();
             }}
           >
-            <span className="menu-check">{item.checked ? "✓" : ""}</span>
+            <span className="menu-check">{item.checked ? <Check size={14} /> : null}</span>
             <span className="grow">{item.label}</span>
             {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
           </button>
