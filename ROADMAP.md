@@ -1,6 +1,28 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou un service externe
+Mise à jour : 13 décembre 2026, version 0.14.0.
+
+Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
+
+## Résumé
+
+| Phase | Sujet | État |
+| --- | --- | --- |
+| 1 | Fondation | ✅ terminée |
+| 2 | Éditeur 2D | ✅ terminée |
+| 3 | 3D | ✅ terminée |
+| 4 | Bibliothèque et formats | ✅ terminée |
+| 5 | Générateurs | ✅ terminée |
+| 6 | IA | ⚠️ pas commencée, choix à faire |
+| 7 | Effets en 1 clic | ⏳ pas commencée |
+| 8 | Live sync | 🔨 tout sauf le rechargement automatique en jeu |
+| 9 | Gestionnaire de mods | 🔨 commencée |
+| 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
+| 11 | Collaboration | ⚠️ pas commencée, serveur nécessaire |
+| 12 | Plugins | ⏳ pas commencée |
+| 13 | Scripting | 🔨 commencée |
+| 14 | Performances | 🔨 commencée |
+| 15 | Fonctionnalités « Ultimate » | 🔨 commencée |
 
 ## Phase 1 : fondation ✅
 
@@ -29,7 +51,7 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Faces séparées : patron déplié pour les modèles intégrés, noms des faces sur l'image 2D, calque gabarit. ✅
 - UV : maillage UV et coutures affichés sur l'image 2D (Ctrl+U), coutures visibles sur le modèle, décalage, échelle et rotation des UV avec application dans le modèle, export OBJ. Repères 2D : centre, tiers, marges. ✅
 - Cartes du jeu : carte assemblée comme dans le jeu (fond, cadre, bordure, monstre, textes, dos), foil, peinture 3D sur la carte. ✅ (0.10)
-- ⚠️ Les modèles exacts du jeu ne sont pas fournis : il faut les extraire (AssetRipper), puis les importer en OBJ, GLB ou FBX.
+- Modèles du jeu : lus directement depuis l'export AssetRipper (meshes Unity), avec détection automatique des faces. ✅ (0.4 à 0.7). Il faut juste faire l'export AssetRipper une fois.
 
 ## Phase 4 : bibliothèque ✅
 
@@ -45,48 +67,143 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Résultat en calques séparés (Fond, Motif, Cadres, Illustration, Titre, Sous-titre, Reflet) à retoucher. ✅
 - Génération directe sur le patron d'un modèle du jeu affiché en 3D, l'original gardé en calque de référence. ✅
 
-## Phase 6 : IA ⚠️
+## Phase 6 : IA ⚠️ pas commencée
 
-Génération d'images par prompt, création automatique de cartes, boosters, box, displays, logos et affiches, suppression du fond, upscaling, nettoyage, suppression de texte, recoloration, inpainting, outpainting, variantes.
+| Élément | État |
+| --- | --- |
+| Génération d'images par prompt | ⏳ |
+| Création automatique de cartes, boosters, box, displays, logos, affiches | ⏳ (les générateurs de la phase 5 le font déjà sans IA) |
+| Suppression du fond | ⏳ |
+| Upscaling | ⏳ |
+| Nettoyage, suppression de texte | ⏳ |
+| Recoloration | ⏳ (sans IA : réglages de couleur et traitement par lot ✅) |
+| Inpainting, outpainting, variantes | ⏳ |
+| Sélection par IA | ⏳ |
 
-⚠️ Choix à faire : un service en ligne (payant à l'usage, avec ta clé API) ou des modèles locaux (gratuits, mais lourds et il faut une bonne carte graphique). La suppression du fond et l'upscaling peuvent tourner en local sans clé.
+⚠️ Choix à faire : un service en ligne (payant à l'usage, avec ta clé API) ou des modèles locaux (gratuits, mais lourds, avec une bonne carte graphique). La suppression du fond et l'upscaling peuvent tourner en local sans clé.
 
-## Phase 7 : effets en 1 clic ⏳
+## Phase 7 : effets en 1 clic ⏳ pas commencée
 
-Foil, holographique, chrome, métal, or, argent, plastique, carton, usé, rayures, poussière, brûlé, magique, anime, manga, pixel.
+| Élément | État |
+| --- | --- |
+| Foil, holographique | ⏳ (existe déjà : finitions foil et holo du générateur, reflet foil sur les cartes 3D) |
+| Chrome, métal, or, argent | ⏳ |
+| Plastique, carton | ⏳ |
+| Usé, rayures, poussière, brûlé | ⏳ |
+| Magique, anime, manga, pixel | ⏳ |
 
 ## Phase 8 : live sync 🔨
 
-Détection Steam ✅ → jeu ✅ → TextureReplacer ✅ → Ctrl+S ✅ → export ✅ → copie ✅ → rechargement en jeu (aujourd'hui F5 à la main) → visible en jeu.
+| Élément | État |
+| --- | --- |
+| Détection de Steam et du jeu | ✅ |
+| Détection de TextureReplacer | ✅ |
+| Ctrl+S écrit directement dans le mod, avec sauvegarde de l'ancienne version | ✅ |
+| Export et copie | ✅ |
+| Avertissement si le nom ou la taille ne correspondent pas au jeu | ✅ (0.11) |
+| Rechargement automatique en jeu | ⏳ aujourd'hui F5 à la main |
 
 Rechargement automatique : TextureReplacer n'offre pas de commande externe documentée. Options : envoyer la touche F5 à la fenêtre du jeu, ou écrire un petit plugin BepInEx compagnon.
 
 ## Phase 9 : gestionnaire de mods 🔨
 
-Installation de packs .zip ✅ (0.12), détection des doublons ✅ (0.11). Reste : rar et 7z, activation ON/OFF, priorité, conflits.
+| Élément | État |
+| --- | --- |
+| Installation de packs .zip (aperçu, nouvelles / remplacées, sauvegarde) | ✅ (0.12) |
+| Export de son mod en pack .zip | ✅ (0.12) |
+| Détection des doublons | ✅ (0.11) |
+| Vérification du mod et corrections automatiques | ✅ (0.11, 0.12) |
+| Glisser-déposer d'un pack dans la fenêtre | ⏳ (passe aujourd'hui par Fichier › Installer un pack) |
+| Formats rar et 7z | ⏳ |
+| Activation ON / OFF d'un pack | ⏳ |
+| Priorité entre packs, gestion des conflits | ⏳ |
 
-## Phase 10 : marketplace ⚠️
+## Phase 10 : marketplace ⚠️ pas commencée
 
-Publication (texture, box, display, carte, logo, projet, pack), notation, commentaires, téléchargement.
+| Élément | État |
+| --- | --- |
+| Publication (texture, box, display, carte, logo, projet, pack) | ⏳ |
+| Notation, commentaires | ⏳ |
+| Téléchargement depuis l'app | ⏳ |
 
-⚠️ Demande un serveur en ligne (base de données, stockage des fichiers, comptes) et donc un hébergement. Le droit de redistribuer des assets dérivés du jeu est aussi à vérifier.
+⚠️ Demande un serveur en ligne (base de données, stockage des fichiers, comptes) et donc un hébergement. Le droit de redistribuer des assets dérivés du jeu est aussi à vérifier. En attendant, les packs .zip (phase 9) se partagent à la main.
 
-## Phase 11 : collaboration ⚠️
+## Phase 11 : collaboration ⚠️ pas commencée
 
-Travail à plusieurs en direct, commentaires, versionning, historique, rollback. Même besoin de serveur que la Phase 10.
+| Élément | État |
+| --- | --- |
+| Travail à plusieurs en direct, commentaires | ⏳ serveur nécessaire |
+| Versionning, historique, rollback | 🔨 en local seulement : historique d'annulation, sauvegardes de chaque fichier écrasé avec restauration ✅ |
 
-## Phase 12 : plugins ⏳
+## Phase 12 : plugins ⏳ pas commencée
 
-SDK officiel, API, dossier `Plugins/MonPlugin/plugin.json`. Langages : JavaScript/TypeScript (natif), Lua (interpréteur intégré). C# et Python sont possibles en lançant un processus séparé, mais ils demandent que .NET ou Python soient installés chez l'utilisateur.
+| Élément | État |
+| --- | --- |
+| Dossier `Plugins/MonPlugin/plugin.json` | ⏳ |
+| SDK et API | ⏳ |
+| Plugins JavaScript / TypeScript | ⏳ |
+| Plugins Lua (interpréteur intégré) | ⏳ |
+| C# et Python (processus séparé, demandent .NET ou Python chez l'utilisateur) | ⏳ |
 
-## Phase 13 : scripting ⏳
+## Phase 13 : scripting 🔨
 
-Macros, automatisation, export en lot, renommage en lot, remplacement automatique. Traitement par lot des couleurs ✅ (0.13).
+| Élément | État |
+| --- | --- |
+| Traitement par lot des couleurs (teinte, saturation, luminosité, contraste, teinte de couleur) | ✅ (0.13) |
+| Corrections en lot (taille du jeu, PNG, majuscules) | ✅ (0.12) |
+| Renommage d'une texture vers le bon nom du jeu | ✅ (0.11) |
+| Export en lot vers d'autres formats | ⏳ |
+| Renommage en lot avec règles | ⏳ |
+| Macros (enregistrer une suite d'actions et la rejouer) | ⏳ |
+| Remplacement automatique | ⏳ |
 
-## Phase 14 : performances ⏳
+## Phase 14 : performances 🔨
 
-L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour le Canvas, WebGL et WebGPU. Il n'y a donc pas besoin de moteurs OpenGL ou Vulkan séparés. Prévu : WebGPU pour les filtres lourds, Web Workers (multithreading), cache des miniatures, chargement progressif, LOD pour la 3D.
+L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour le Canvas, WebGL et WebGPU. Il n'y a donc pas besoin de moteurs OpenGL ou Vulkan séparés.
 
-## Phase 15 : fonctionnalités « Ultimate » ⏳
+| Élément | État |
+| --- | --- |
+| Cache des miniatures sur le disque | ✅ (0.8) |
+| Chargement progressif (miniatures à l'affichage, pages de textures du jeu) | ✅ (0.8) |
+| Décodage des formats lourds (PSD, DDS, TGA…) en Rust | ✅ (0.9) |
+| Index des assets du jeu en Rust, en tâche de fond | ✅ |
+| Web Workers (multithreading des filtres) | ⏳ |
+| WebGPU pour les filtres lourds | ⏳ |
+| LOD pour la 3D | ⏳ |
 
-Material Editor PBR, générateurs de normal, roughness, metallic, AO et height maps, baking, prévisualisation avec différents éclairages, éditeur nodal, pinceaux procéduraux, import/export glTF, OBJ et FBX, VR (optionnel), recherche intelligente, moteur de thèmes ✅ (base), API REST locale, sauvegarde cloud ⚠️, profils utilisateur, compression intelligente, vérification des textures ✅ (0.11), comparaison avant/après ✅ (0.11), packs complets en un clic ✅ (0.12), raccourcis entièrement personnalisables.
+## Phase 15 : fonctionnalités « Ultimate » 🔨
+
+| Élément | État |
+| --- | --- |
+| Moteur de thèmes (JSON modifiables, éditeur de thèmes, suivi de Windows) | ✅ |
+| Vérification des textures du mod | ✅ (0.11) |
+| Comparaison avant / après avec l'original du jeu | ✅ (0.11) |
+| Packs complets en un clic | ✅ (0.12) |
+| Recherche intelligente (palette Ctrl+K : actions, textures du mod et du jeu) | ✅ (0.11) |
+| Import OBJ, GLB, glTF, FBX et meshes Unity | ✅ |
+| Export OBJ | ✅ |
+| Export glTF et FBX | ⏳ |
+| Prévisualisation avec différents éclairages (HDR, soleil, ombres, exposition) | ✅ |
+| Réglages de matériau simples (rugosité, métal, teinte) | ✅ |
+| Material Editor PBR complet (plusieurs textures par matériau) | ⏳ |
+| Générateurs de normal, roughness, metallic, AO, height maps | ⏳ |
+| Baking | ⏳ |
+| Éditeur nodal | ⏳ |
+| Pinceaux procéduraux | ⏳ |
+| Raccourcis entièrement personnalisables | ⏳ (raccourcis fixes aujourd'hui) |
+| Profils utilisateur | ⏳ |
+| Compression intelligente | ⏳ |
+| API REST locale | ⏳ |
+| Sauvegarde cloud | ⚠️ serveur nécessaire |
+| VR (optionnel) | ⏳ |
+
+## En plus de la feuille de route
+
+Ajouts qui n'étaient pas prévus au départ :
+
+- Barre de titre intégrée (sans la barre blanche de Windows) et gestionnaire de textures à onglets Mod / Jeu, favoris, menu clic droit (0.8).
+- Nouveau projet à partir d'une texture d'origine du jeu, avec son vrai modèle 3D (0.7).
+- Détection automatique des faces des modèles du jeu (0.4 à 0.6).
+- Cartes du jeu assemblées en 3D comme en jeu (0.10).
+- Coup d'œil sur l'original (touche ²), reprise de la dernière session (0.13).
+- Pastilles de problèmes dans le panneau Textures (0.12).
