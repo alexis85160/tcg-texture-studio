@@ -23,7 +23,7 @@ interface Props {
   guides?: Guides;
   uv?: { layout: UvLayout; flipY: boolean } | null;
   /** Comparaison avant / après : URL de l'original du jeu et position du rideau (0–1). */
-  compare?: { url: string; pos: number; setPos: (p: number) => void; onClose: () => void } | null;
+  compare?: { url: string; pos: number; setPos: (p: number) => void; onClose: () => void; peek?: boolean } | null;
 }
 
 /** Convertit des segments UV en chemin SVG dans l'espace image. */
@@ -264,9 +264,9 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
               draggable={false}
               style={{ clipPath: `inset(0 ${(1 - compare.pos) * 100}% 0 0)` }}
             />
-            <div className="compare-line" style={{ left: `${compare.pos * 100}%` }} onPointerDown={curtainDown}>
+            {!compare.peek && <div className="compare-line" style={{ left: `${compare.pos * 100}%` }} onPointerDown={curtainDown}>
               <span className="compare-knob">‹ ›</span>
-            </div>
+            </div>}
           </>
         )}
         <svg className="overlay" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none">
@@ -369,7 +369,8 @@ export default function CanvasView({ doc, tool, settings, preview, onPickColor, 
       {showRound && (
         <div className="brush-cursor" style={{ left: cursor.x - brushPx / 2, top: cursor.y - brushPx / 2, width: brushPx, height: brushPx }} />
       )}
-      {compare && (
+      {compare?.peek && <div className="compare-tags peek">Original du jeu (relâche pour revenir)</div>}
+      {compare && !compare.peek && (
         <div className="compare-tags" onPointerDown={(e) => e.stopPropagation()}>
           <span>◀ Original du jeu</span>
           <button onClick={compare.onClose} title="Fermer la comparaison (Ctrl+Maj+C)">

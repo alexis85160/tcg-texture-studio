@@ -3,7 +3,18 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.12.0)
+## Ce que fait la version actuelle (0.13.0)
+
+**Traitement par lot et reprise de session (0.13)**
+
+- **Traitement par lot** (Outils, Ctrl+Maj+B) : choisis plusieurs textures du mod ou des originaux du
+  jeu, règle teinte, saturation, luminosité, contraste ou une couleur de teinte, regarde l'aperçu
+  avant / après, puis applique tout d'un coup. Le résultat est écrit dans le mod, et les anciennes
+  versions vont dans les sauvegardes. Pratique pour recolorer toute une série de cadres ou de fonds.
+- **Reprise de session** : au lancement, l'app rouvre la dernière texture ou le dernier projet
+  (désactivable dans les paramètres).
+- **Coup d'œil sur l'original** : maintiens la touche **²** (ou **<**) pour voir l'original du jeu en
+  entier, relâche pour revenir à ta version.
 
 **Packs à partager et corrections automatiques (0.12)**
 
@@ -148,6 +159,8 @@
 | Ctrl+0 / Ctrl+, / Ctrl+Maj+L | Ajuster la vue / paramètres / basculer clair-sombre |
 | Ctrl+K | Palette de commandes (actions, textures du mod et du jeu) |
 | Ctrl+Maj+V / Ctrl+Maj+C | Vérifier le mod / comparer avec l'original du jeu |
+| Ctrl+Maj+B | Traitement par lot |
+| ² ou < (maintenu) | Voir l'original du jeu |
 
 
 **3D (Phase 3)**

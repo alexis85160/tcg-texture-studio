@@ -27,6 +27,7 @@ import TextureBrowser, { type BrowserTab } from "./components/TextureBrowser";
 import LibraryPanel from "./components/LibraryPanel";
 import { ModCheckDialog } from "./components/ModCheck";
 import { PackDialog } from "./components/Packs";
+import { BatchDialog } from "./components/Batch";
 import CommandPalette from "./components/CommandPalette";
 import { AdjustPanel, HistoryPanel, NEUTRAL, ToolOptions, Toolbar, TOOLS } from "./components/ToolPanel";
 import {
@@ -119,10 +120,11 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "colors", "history"];
 
+const SESSION_KEY = "ttsu.session";
 const baseName = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
 const ext = (p: string) => (p.split(".").pop() ?? "").toLowerCase();
 
@@ -270,6 +272,7 @@ export default function App() {
   }, [textures]);
 
   // ---------- démarrage : mod, sauvegardes automatiques, splash ----------
+  const openPathRef = useRef<((p: string) => void) | null>(null);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -297,6 +300,11 @@ export default function App() {
           setBooting(false);
           if (!ok) setSetupOpen(true);
           else if (found.length) setDialog("recovery");
+          else if (settings.restoreSession !== false) {
+            // Reprend là où on s'était arrêté (fichier toujours présent).
+            const last = localStorage.getItem(SESSION_KEY);
+            if (last) fileExists(last).then((ex) => ex && openPathRef.current?.(last)).catch(() => {});
+          }
         }, settings.splash ? 350 : 0);
       }, Math.max(0, minimum - (Date.now() - started)));
     })();
@@ -304,6 +312,12 @@ export default function App() {
   }, []);
 
   // ---------- document courant ----------
+
+  // Mémorise la dernière texture / le dernier projet pour le prochain lancement.
+  const sessionPath = doc ? (doc.projectPath ?? doc.filePath) : null;
+  useEffect(() => {
+    if (sessionPath) localStorage.setItem(SESSION_KEY, sessionPath);
+  }, [sessionPath]);
 
   useEffect(() => {
     if (!doc) return;
@@ -431,6 +445,7 @@ export default function App() {
     },
     [confirmDiscard, replaceDoc, mod, notify],
   );
+  openPathRef.current = openPath;
 
   const openFileDialog = useCallback(async () => {
     const picked = await openDialog({
@@ -571,6 +586,27 @@ export default function App() {
     };
   }, [docKey, mod]);
   const originalUrl = originalPath ? fileUrl(originalPath) : null;
+  // Coup d'œil : maintenir « ² » (ou « < ») affiche l'original en entier.
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    const isPeekKey = (e: KeyboardEvent) => e.code === "Backquote" || e.code === "IntlBackslash";
+    const down = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (!isPeekKey(e) || e.ctrlKey || e.altKey || t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+      e.preventDefault();
+      setPeek(true);
+    };
+    const up = (e: KeyboardEvent) => isPeekKey(e) && setPeek(false);
+    const blur = () => setPeek(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
   const toggleCompare = useCallback(() => {
     if (!originalPath) {
       notify("Pas d'original du jeu pour cette texture (le nom doit être celui d'une texture du jeu).", "warn");
@@ -801,6 +837,9 @@ export default function App() {
         else if (k === ",") setDialog("settings");
         else if (k === "l" && e.shiftKey) toggleLightDark();
         else if (k === "c" && e.shiftKey) toggleCompare();
+        else if (k === "b" && e.shiftKey) {
+          if (mod) setDialog("batch");
+        }
         else if (k === "v" && e.shiftKey) {
           if (mod) setDialog("check");
         }
@@ -1059,6 +1098,7 @@ export default function App() {
       label: "Outils",
       items: [
         { label: "Palette de commandes…", shortcut: "Ctrl+K", onClick: () => setPaletteOpen(true) },
+        { label: "Traitement par lot…", shortcut: "Ctrl+Maj+B", onClick: () => (mod ? setDialog("batch") : setSetupOpen(true)) },
         { label: "Vérifier le mod…", shortcut: "Ctrl+Maj+V", onClick: () => (mod ? setDialog("check") : setSetupOpen(true)) },
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
@@ -1192,8 +1232,8 @@ export default function App() {
                     guides={view.guides}
                     uv={uvLayout}
                     compare={
-                      compareOn && originalUrl
-                        ? { url: originalUrl, pos: comparePos, setPos: setComparePos, onClose: () => setCompareOn(false) }
+                      originalUrl && (peek || compareOn)
+                        ? { url: originalUrl, pos: peek ? 1 : comparePos, setPos: setComparePos, onClose: () => setCompareOn(false), peek }
                         : null
                     }
                   />
@@ -1349,6 +1389,16 @@ export default function App() {
           initialTab={dialog === "packImport" ? "import" : "export"}
           notify={notify}
           onInstalled={refreshTextures}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "batch" && mod && (
+        <BatchDialog
+          texturesDir={mod.texturesDir}
+          textures={textures}
+          gameRoot={assetsRootFor(mod.gameDir)}
+          notify={notify}
+          onDone={refreshTextures}
           onClose={() => setDialog(null)}
         />
       )}

@@ -383,6 +383,10 @@ export function SettingsDialog({
         l'ancienne version avant d'écraser un fichier
       </label>
       <label className="check">
+        <input type="checkbox" checked={value.restoreSession !== false} onChange={(e) => set({ restoreSession: e.target.checked })} />{" "}
+        Rouvrir la dernière texture au lancement
+      </label>
+      <label className="check">
         <input type="checkbox" checked={value.splash} onChange={(e) => set({ splash: e.target.checked })} /> Afficher l'écran de
         démarrage
       </label>

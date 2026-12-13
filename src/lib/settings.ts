@@ -181,6 +181,8 @@ export interface Settings {
   splash: boolean;
   /** Animations de l'interface. */
   animations: boolean;
+  /** Rouvrir la dernière texture ou le dernier projet au lancement. */
+  restoreSession?: boolean;
   /** Version du format des préférences (migrations). */
   v?: number;
 }
