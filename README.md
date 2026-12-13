@@ -3,7 +3,20 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.27.0)
+## Ce que fait la version actuelle (0.28.0)
+
+**Matériau PBR, cuisson et export glTF (0.28, phase 15)**
+
+- **Effets › Matériau PBR** : normal map, height map, roughness, metallic et ambient occlusion
+  générées depuis la texture (sur la carte graphique quand c'est possible), avec leurs réglages
+  (force, lissage, format DirectX, seuils…). Chaque carte peut aussi être importée. Elles
+  s'affichent en direct sur le modèle 3D, s'ajoutent en calques masqués ou s'enregistrent en PNG
+  (`Texture_Normal.png`, `_Roughness`, `_Metallic`, `_AO`, `_Height`).
+- **Cuisson** (Vue 3D › Matériau) : la lumière et les ombres de la scène sont « cuites » dans un
+  calque en mode Produit, ou le rendu complet dans un calque normal. Les bords des zones sont
+  étalés pour éviter les liserés aux coutures.
+- **Export glTF (.glb)** du modèle avec sa texture et ses cartes PBR, lisible par Blender,
+  Unity, Godot, Sketchfab…
 
 **Performances (0.27, phase 14)**
 

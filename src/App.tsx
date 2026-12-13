@@ -76,6 +76,8 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import { FILTERS, type FilterDef } from "./lib/kernels";
 import { FilterDialog } from "./components/FilterDialog";
+import { PbrDialog } from "./components/PbrDialog";
+import { clearPbr } from "./lib/pbr";
 import { setWorkersEnabled } from "./lib/compute";
 import { setGpuEnabled } from "./lib/gpu";
 import { applyFilter } from "./lib/macros";
@@ -145,7 +147,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
+type DialogName = null | "pbr" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -625,6 +627,8 @@ export default function App() {
   useEffect(() => pluginHost.subscribe(() => setPluginActions(pluginHost.actions)), [pluginHost]);
   useEffect(() => () => pluginHost.stopAll(), [pluginHost]);
   const [pluginFilter, setPluginFilter] = useState<{ action: PluginAction; source: ImageData } | null>(null);
+  // Phase 15 : les cartes PBR suivent le document ouvert.
+  useEffect(() => clearPbr(), [doc]);
   const [heavyFilter, setHeavyFilter] = useState<{ filter: FilterDef; source: ImageData } | null>(null);
   const openFilter = useCallback(
     (f: FilterDef) => {
@@ -1632,6 +1636,8 @@ export default function App() {
         { separator: true },
         ...FILTERS.filter((f) => f.group === "Filtres").map((f) => ({ label: `${f.name}…`, onClick: () => openFilter(f), disabled: !doc })),
         { separator: true },
+        { label: "Matériau PBR (normal, roughness, AO…)…", onClick: () => setDialog("pbr"), disabled: !doc },
+        { separator: true },
         ...FX_GROUPS.map((g) => ({
           label: g,
           disabled: !doc,
@@ -1846,6 +1852,7 @@ export default function App() {
                         activeFace={activeFace}
                         onPickFace={pickFace}
                         quality={settings.quality3d ?? "auto"}
+                        onOpenPbr={() => setDialog("pbr")}
                       />
                     </Suspense>
                   </div>
@@ -2035,6 +2042,17 @@ export default function App() {
             setPluginFilter(null);
             if (ok) notify(`${pluginFilter.action.label} appliqué.`);
           }}
+        />
+      )}
+      {dialog === "pbr" && doc && (
+        <PbrDialog
+          doc={doc}
+          notify={notify}
+          onShow3d={() => {
+            setDialog(null);
+            if (view.mode === "2d") setView({ mode: "split" });
+          }}
+          onClose={() => setDialog(null)}
         />
       )}
       {heavyFilter && (

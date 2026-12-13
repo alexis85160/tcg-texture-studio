@@ -324,6 +324,229 @@ export const FILTERS: FilterDef[] = [
   },
 ];
 
+// ---------- Phase 15 : cartes PBR (générées depuis la texture) ----------
+
+/** Flou gaussien d'un seul canal (nombres 0–1). */
+function blurF(H: Float32Array, w: number, h: number, sigma: number): Float32Array {
+  if (sigma <= 0) return H;
+  const R = Math.max(1, Math.ceil(sigma * 3));
+  const k = new Float32Array(2 * R + 1);
+  let ks = 0;
+  for (let i = -R; i <= R; i++) ks += k[i + R] = Math.exp(-(i * i) / (2 * sigma * sigma));
+  for (let i = 0; i < k.length; i++) k[i] /= ks;
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let i = -R; i <= R; i++) v += H[y * w + Math.min(w - 1, Math.max(0, x + i))] * k[i + R];
+      tmp[y * w + x] = v;
+    }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let i = -R; i <= R; i++) v += tmp[Math.min(h - 1, Math.max(0, y + i)) * w + x] * k[i + R];
+      out[y * w + x] = v;
+    }
+  return out;
+}
+
+function grayImage(w: number, h: number, f: (i: number) => number): ImageData {
+  const out = make(w, h);
+  const d = out.data;
+  for (let i = 0; i < w * h; i++) {
+    const v = Math.round(Math.min(1, Math.max(0, f(i))) * 255);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+    d[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/** Passe GPU : hauteur (luminance, inversée si p.a > 0.5) en niveaux de gris. */
+const HEIGHT_PASS = /* wgsl */ `
+  let c = px(x, y);
+  var hv = lum(c.rgb);
+  if (p.a > 0.5) { hv = 1.0 - hv; }
+  o = vec4f(hv, hv, hv, 1.0);
+`;
+
+/** Hauteur puis lissage : base des cartes normal, height et AO. */
+function heightPasses(invert: boolean, smooth: number): GpuPass[] {
+  const passes: GpuPass[] = [{ body: HEIGHT_PASS, params: [invert ? 1 : 0, 0, 0, 0, 0, 0] }];
+  if (smooth > 0) passes.push(...blurPasses(smooth));
+  return passes;
+}
+
+const invertParam: FilterParam = { key: "invert", name: "Inverser (clair = creux)", min: 0, max: 1, step: 1, def: 0 };
+const smoothParam: FilterParam = { key: "smooth", name: "Lissage", min: 0, max: 8, step: 0.5, def: 1, unit: "px" };
+
+export type PbrKind = "normal" | "height" | "roughness" | "metallic" | "ao";
+
+export const PBR_KINDS: { kind: PbrKind; name: string; desc: string }[] = [
+  { kind: "normal", name: "Normal map", desc: "Relief qui accroche la lumière (bosses, gravures)." },
+  { kind: "height", name: "Height map", desc: "Hauteur : clair = en relief, sombre = en creux." },
+  { kind: "roughness", name: "Roughness", desc: "Rugosité : noir = brillant, blanc = mat." },
+  { kind: "metallic", name: "Metallic", desc: "Zones métalliques : blanc = métal, noir = non." },
+  { kind: "ao", name: "Ambient occlusion", desc: "Ombre douce dans les creux." },
+];
+
+FILTERS.push(
+  {
+    id: "pbr-normal",
+    name: "Normal map",
+    desc: "Calculée depuis le relief deviné de la texture.",
+    group: "Cartes PBR",
+    data: true,
+    params: [
+      { key: "strength", name: "Force", min: 0.5, max: 20, step: 0.5, def: 4 },
+      smoothParam,
+      invertParam,
+      { key: "directx", name: "Format DirectX (vert inversé)", min: 0, max: 1, step: 1, def: 0 },
+    ],
+    passes: (p) => [
+      ...heightPasses(!!p.invert, p.smooth),
+      {
+        body: /* wgsl */ `
+          let tl = px(x - 1, y - 1).r; let t = px(x, y - 1).r; let tr = px(x + 1, y - 1).r;
+          let l = px(x - 1, y).r; let r = px(x + 1, y).r;
+          let bl = px(x - 1, y + 1).r; let b = px(x, y + 1).r; let br = px(x + 1, y + 1).r;
+          let gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+          let gy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
+          var n = normalize(vec3f(-gx * p.a, gy * p.a, 1.0));
+          if (p.b > 0.5) { n.y = -n.y; }
+          o = vec4f(n * 0.5 + 0.5, 1.0);`,
+        params: [p.strength, p.directx, 0, 0, 0, 0],
+      },
+    ],
+    cpu: (img, p) => {
+      const { width: w, height: h } = img;
+      const H = blurF(heightOf(img, !!p.invert), w, h, p.smooth);
+      const at = (x: number, y: number) => H[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+      const out = make(w, h);
+      const d = out.data;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const gx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1));
+          const gy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1));
+          let nx = -gx * p.strength, ny = gy * p.strength, nz = 1;
+          const l = Math.hypot(nx, ny, nz);
+          nx /= l;
+          ny /= l;
+          nz /= l;
+          if (p.directx) ny = -ny;
+          const o = (y * w + x) * 4;
+          d[o] = (nx * 0.5 + 0.5) * 255;
+          d[o + 1] = (ny * 0.5 + 0.5) * 255;
+          d[o + 2] = (nz * 0.5 + 0.5) * 255;
+          d[o + 3] = 255;
+        }
+      return out;
+    },
+  },
+  {
+    id: "pbr-height",
+    name: "Height map",
+    desc: "Clair = en relief, sombre = en creux.",
+    group: "Cartes PBR",
+    data: true,
+    params: [{ key: "contrast", name: "Contraste", min: 20, max: 300, def: 120, unit: "%" }, smoothParam, invertParam],
+    passes: (p) => [
+      ...heightPasses(!!p.invert, p.smooth),
+      { body: /* wgsl */ `let v = (px(x, y).r - 0.5) * p.a + 0.5; o = vec4f(v, v, v, 1.0);`, params: [p.contrast / 100, 0, 0, 0, 0, 0] },
+    ],
+    cpu: (img, p) => {
+      const H = blurF(heightOf(img, !!p.invert), img.width, img.height, p.smooth);
+      return grayImage(img.width, img.height, (i) => (H[i] - 0.5) * (p.contrast / 100) + 0.5);
+    },
+  },
+  {
+    id: "pbr-roughness",
+    name: "Roughness",
+    desc: "Noir = brillant, blanc = mat.",
+    group: "Cartes PBR",
+    data: true,
+    params: [
+      { key: "base", name: "Rugosité de base", min: 0, max: 100, def: 60, unit: "%" },
+      { key: "variation", name: "Variation selon la couleur", min: -100, max: 100, def: -40, unit: "%" },
+      smoothParam,
+    ],
+    passes: (p) => [
+      ...heightPasses(false, p.smooth),
+      { body: /* wgsl */ `let v = p.a + (px(x, y).r - 0.5) * p.b; o = vec4f(v, v, v, 1.0);`, params: [p.base / 100, p.variation / 100, 0, 0, 0, 0] },
+    ],
+    cpu: (img, p) => {
+      const H = blurF(heightOf(img), img.width, img.height, p.smooth);
+      return grayImage(img.width, img.height, (i) => p.base / 100 + (H[i] - 0.5) * (p.variation / 100));
+    },
+  },
+  {
+    id: "pbr-metallic",
+    name: "Metallic",
+    desc: "Blanc = métal (dorures, aplats brillants), noir = le reste.",
+    group: "Cartes PBR",
+    data: true,
+    params: [
+      { key: "base", name: "Métal partout", min: 0, max: 100, def: 0, unit: "%" },
+      { key: "threshold", name: "Seuil de luminosité", min: 0, max: 100, def: 75, unit: "%" },
+      { key: "soft", name: "Douceur", min: 1, max: 50, def: 10, unit: "%" },
+      { key: "amount", name: "Force", min: 0, max: 100, def: 0, unit: "%" },
+    ],
+    passes: (p) => [
+      {
+        body: /* wgsl */ `
+          let v = p.a + smoothstep(p.b - p.c, p.b + p.c, lum(px(x, y).rgb)) * p.d;
+          o = vec4f(v, v, v, 1.0);`,
+        params: [p.base / 100, p.threshold / 100, p.soft / 100, p.amount / 100, 0, 0],
+      },
+    ],
+    cpu: (img, p) => {
+      const a = p.threshold / 100 - p.soft / 100;
+      const b = p.threshold / 100 + p.soft / 100;
+      return grayImage(img.width, img.height, (i) => {
+        const l = luma(img.data, i * 4);
+        const t = Math.min(1, Math.max(0, (l - a) / (b - a)));
+        return p.base / 100 + t * t * (3 - 2 * t) * (p.amount / 100);
+      });
+    },
+  },
+  {
+    id: "pbr-ao",
+    name: "Ambient occlusion",
+    desc: "Ombre douce dans les creux, devinée depuis le relief.",
+    group: "Cartes PBR",
+    data: true,
+    params: [
+      { key: "strength", name: "Force", min: 0, max: 400, def: 150, unit: "%" },
+      { key: "radius", name: "Taille des creux", min: 2, max: 40, def: 8, unit: "px" },
+      invertParam,
+    ],
+    passes: (p) => [
+      ...heightPasses(!!p.invert, sigmaOf(p.radius)),
+      {
+        body: /* wgsl */ `
+          var hv = lum(opx(x, y).rgb);
+          if (p.b > 0.5) { hv = 1.0 - hv; }
+          let v = 1.0 - clamp((px(x, y).r - hv) * p.a, 0.0, 1.0);
+          o = vec4f(v, v, v, 1.0);`,
+        params: [p.strength / 100 * 4, p.invert, 0, 0, 0, 0],
+      },
+    ],
+    cpu: (img, p) => {
+      const H = heightOf(img, !!p.invert);
+      const B = blurF(H, img.width, img.height, sigmaOf(p.radius));
+      return grayImage(img.width, img.height, (i) => 1 - Math.min(1, Math.max(0, (B[i] - H[i]) * (p.strength / 100) * 4)));
+    },
+  },
+);
+
+export const PBR_FILTER: Record<PbrKind, string> = {
+  normal: "pbr-normal",
+  height: "pbr-height",
+  roughness: "pbr-roughness",
+  metallic: "pbr-metallic",
+  ao: "pbr-ao",
+};
+
 export function filterDefaults(f: FilterDef): FilterParams {
   return Object.fromEntries(f.params.map((p) => [p.key, p.def]));
 }

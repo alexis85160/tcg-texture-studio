@@ -1,13 +1,15 @@
 // Vue 3D : affiche la texture en cours d'édition sur un modèle, en temps réel,
 // et permet de peindre directement sur le modèle.
 
-import { t, tr } from "../lib/i18n";
+import { t, t as t3, tr } from "../lib/i18n";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Brush, Camera, Crosshair, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildLod, disposeLod, setLight, type LodStats } from "../lib/lod";
+import { pbrState, subscribePbr } from "../lib/pbr";
+import { PBR_KINDS, type PbrKind } from "../lib/kernels";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
@@ -129,9 +131,42 @@ interface Props {
   onPickFace?: (name: string | null) => void;
   /** Phase 14 : qualité de la vue (allègement des gros modèles). */
   quality?: "auto" | "high" | "low";
+  /** Phase 15 : ouvre l'éditeur de matériau PBR. */
+  onOpenPbr?: () => void;
 }
 
 let appliedRequest = 0;
+
+/** Étale les bords des zones cuites sur quelques pixels (pas de liseré aux coutures). */
+function dilate(img: ImageData, passes: number) {
+  const { width: w, height: h, data: d } = img;
+  for (let p = 0; p < passes; p++) {
+    const src = new Uint8ClampedArray(d);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * 4;
+        if (src[o + 3] > 0) continue;
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let j = -1; j <= 1; j++)
+          for (let i = -1; i <= 1; i++) {
+            const xx = x + i, yy = y + j;
+            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+            const q = (yy * w + xx) * 4;
+            if (src[q + 3] === 0) continue;
+            r += src[q];
+            g += src[q + 1];
+            b += src[q + 2];
+            n++;
+          }
+        if (n) {
+          d[o] = r / n;
+          d[o + 1] = g / n;
+          d[o + 2] = b / n;
+          d[o + 3] = 255;
+        }
+      }
+  }
+}
 
 interface TexView {
   mode: ViewerSettings["texView"];
@@ -218,7 +253,7 @@ function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, o
   controls.update();
 }
 
-export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel, activeFace = null, onPickFace, quality = "auto" }: Props) {
+export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, onPickColor, onUvLayout, notify, requestModel, activeFace = null, onPickFace, quality = "auto", onOpenPbr }: Props) {
   // Phase 14 : état de l'allègement, lu par la boucle de rendu.
   const perf = useRef({ quality, root: null as THREE.Object3D | null, heavy: false, light: false, interacting: false });
   perf.current.quality = quality;
@@ -234,6 +269,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     }
   });
   const set = (patch: Partial<ViewerSettings>) => setVs((v) => ({ ...v, ...patch }));
+  const vsRef = useRef(vs);
+  vsRef.current = vs;
   useEffect(() => localStorage.setItem(KEY, JSON.stringify(vs)), [vs]);
   useEffect(() => {
     if (!requestModel || requestModel.n <= appliedRequest) return;
@@ -496,6 +533,61 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     };
   }, [doc]);
 
+  // ---------- phase 15 : cartes PBR sur le matériau ----------
+
+  const pbrTex = useRef<Partial<Record<PbrKind, THREE.CanvasTexture>>>({});
+  const applyPbrRef = useRef<() => void>(() => {});
+  const [pbrOn, setPbrOn] = useState<PbrKind[]>([]);
+  applyPbrRef.current = () => {
+    const t = three.current;
+    if (!t) return;
+    const s = pbrState();
+    const tex = (kind: PbrKind) => {
+      const m = s.maps[kind];
+      const old = pbrTex.current[kind];
+      if (!m?.enabled) {
+        old?.dispose();
+        delete pbrTex.current[kind];
+        return null;
+      }
+      let x = old;
+      if (!x || x.image !== m.canvas) {
+        old?.dispose();
+        x = new THREE.CanvasTexture(m.canvas);
+        x.colorSpace = THREE.NoColorSpace;
+        x.anisotropy = t.texture.anisotropy;
+        pbrTex.current[kind] = x;
+      }
+      // Même placement que la texture de couleur.
+      if (x.flipY !== t.texture.flipY) {
+        x.flipY = t.texture.flipY;
+        x.needsUpdate = true;
+      }
+      x.center.copy(t.texture.center);
+      x.offset.copy(t.texture.offset);
+      x.repeat.copy(t.texture.repeat);
+      x.rotation = t.texture.rotation;
+      return x;
+    };
+    const mat = t.material;
+    mat.normalMap = tex("normal");
+    // Texture en convention glTF (v vers le bas) : le vert de la normal map est inversé.
+    mat.normalScale.set(s.normalScale, t.texture.flipY ? s.normalScale : -s.normalScale);
+    mat.roughnessMap = tex("roughness");
+    mat.metalnessMap = tex("metallic");
+    mat.aoMap = tex("ao");
+    mat.aoMapIntensity = s.aoIntensity;
+    const h = tex("height");
+    mat.bumpMap = s.bumpScale > 0 ? h : null;
+    mat.bumpScale = s.bumpScale;
+    mat.roughness = mat.roughnessMap ? 1 : vsRef.current.roughness;
+    mat.metalness = mat.metalnessMap ? 1 : vsRef.current.metalness;
+    mat.needsUpdate = true;
+    setPbrOn(PBR_KINDS.filter((k) => pbrTex.current[k.kind]).map((k) => k.kind));
+    t.requestRender();
+  };
+  useEffect(() => subscribePbr(() => applyPbrRef.current()), []);
+
   // ---------- modèles ----------
 
   useEffect(() => {
@@ -594,6 +686,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
       t.seamLines.push(line);
     }
     onUvLayout(layout, info.flipY);
+    applyPbrRef.current();
     t.requestRender();
     // Phase 14 : version allégée des gros modèles (calculée après l'affichage).
     const root = info.object;
@@ -869,6 +962,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     t.texture.offset.set(vs.uvOffsetX, vs.uvOffsetY);
     t.texture.repeat.set(vs.uvScale, vs.uvScale);
     t.texture.rotation = THREE.MathUtils.degToRad(vs.uvRotation);
+    applyPbrRef.current();
 
     t.seamLines.forEach((l) => (l.visible = vs.seams));
     t.controls.autoRotate = vs.autoRotate;
@@ -1034,6 +1128,125 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     await writeTexture(path, new TextEncoder().encode(text), true)
       .then(() => notify("Modèle exporté en OBJ."))
       .catch((e) => notify(String(e), "error"));
+  };
+
+  /** Phase 15 : export glTF binaire (.glb) avec la texture et les cartes PBR. */
+  const exportGltf = async () => {
+    const t = three.current!;
+    if (!t.model) return;
+    const root = t.model.object;
+    const suggested = `${doc.name.replace(/\.[a-z0-9]+$/i, "")}.glb`;
+    const path = await saveDialog({ title: tr("Exporter le modèle (glTF)"), defaultPath: suggested, filters: [{ name: "glTF (GLB)", extensions: ["glb"] }] });
+    if (!path) return;
+    const seams = t.seamLines.map((l) => l.visible);
+    setLight(root, false);
+    t.seamLines.forEach((l) => (l.visible = false));
+    try {
+      const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
+      const glb = (await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: 8192 })) as ArrayBuffer;
+      await writeTexture(path, new Uint8Array(glb), false);
+      notify(t3("Modèle exporté en glTF ({0} Ko), avec la texture et les cartes PBR.", Math.round(glb.byteLength / 1024)));
+    } catch (e) {
+      notify(t3("Export glTF impossible : {0}", e instanceof Error ? e.message : String(e)), "error");
+    } finally {
+      t.seamLines.forEach((l, i) => (l.visible = seams[i]));
+      t.requestRender();
+    }
+  };
+
+  /**
+   * Phase 15 : cuisson. Le modèle est rendu « à plat » dans l'espace de sa
+   * texture (UV), avec la lumière, les ombres et les cartes PBR de la scène.
+   * "full" : couleur finale ; "light" : lumière et ombres seules (calque Produit).
+   */
+  const bake = async (mode: "full" | "light") => {
+    const t = three.current!;
+    if (!t.model) return;
+    const root = t.model.object;
+    const w = doc.width;
+    const h = doc.height;
+    const mat = t.material.clone();
+    if (mode === "light") {
+      const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      white.needsUpdate = true;
+      white.flipY = t.texture.flipY;
+      white.center.copy(t.texture.center);
+      white.offset.copy(t.texture.offset);
+      white.repeat.copy(t.texture.repeat);
+      white.rotation = t.texture.rotation;
+      mat.map = white;
+      mat.color.set("#ffffff");
+    }
+    mat.transparent = false;
+    mat.alphaTest = 0;
+    mat.side = THREE.DoubleSide;
+    mat.depthTest = false;
+    mat.depthWrite = false;
+    mat.wireframe = false;
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <fog_vertex>",
+        "#include <fog_vertex>\n  gl_Position = vec4(vMapUv * 2.0 - 1.0, 0.0, 1.0);",
+      );
+    };
+    mat.customProgramCacheKey = () => "ttsu-bake";
+    // Autres parties du modèle : elles portent encore leurs ombres, sans être dessinées.
+    const hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const saved: { m: THREE.Mesh; mat: THREE.Material | THREE.Material[]; culled: boolean }[] = [];
+    setLight(root, false);
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      saved.push({ m, mat: m.material, culled: m.frustumCulled });
+      m.frustumCulled = false;
+      m.material = Array.isArray(m.material) ? m.material.map((x) => (x === t.material ? mat : hidden)) : m.material === t.material ? mat : hidden;
+    });
+    const vis = { grid: t.grid.visible, ground: t.ground.visible, bg: t.scene.background, seams: t.seamLines.map((l) => l.visible) };
+    t.grid.visible = t.ground.visible = false;
+    t.seamLines.forEach((l) => (l.visible = false));
+    t.scene.background = null;
+    const rt = new THREE.WebGLRenderTarget(w, h, { colorSpace: THREE.SRGBColorSpace });
+    const clear = t.renderer.getClearColor(new THREE.Color());
+    const clearAlpha = t.renderer.getClearAlpha();
+    try {
+      t.renderer.setRenderTarget(rt);
+      t.renderer.setClearColor(0x000000, 0);
+      t.renderer.clear();
+      t.renderer.render(t.scene, t.camera);
+      const px = new Uint8Array(w * h * 4);
+      t.renderer.readRenderTargetPixels(rt, 0, 0, w, h, px);
+      const img = new ImageData(w, h);
+      // Lecture de bas en haut ; avec flipY, v = 0 est en bas de l'image.
+      for (let y = 0; y < h; y++) {
+        const from = (t.texture.flipY ? h - 1 - y : y) * w * 4;
+        img.data.set(px.subarray(from, from + w * 4), y * w * 4);
+      }
+      dilate(img, 4);
+      const name = mode === "full" ? "Rendu cuit" : "Lumière cuite";
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      c.getContext("2d")!.putImageData(img, 0, 0);
+      doc.addLayerWith(name, (g) => g.drawImage(c, 0, 0), mode === "full" ? "Cuire le rendu" : "Cuire la lumière", { blend: mode === "full" ? "source-over" : "multiply", opacity: 1 });
+      notify(mode === "full" ? "Rendu cuit dans un nouveau calque." : "Lumière et ombres cuites dans un calque en mode Produit.");
+    } catch (e) {
+      notify(t3("Cuisson impossible : {0}", e instanceof Error ? e.message : String(e)), "error");
+    } finally {
+      t.renderer.setRenderTarget(null);
+      t.renderer.setClearColor(clear, clearAlpha);
+      rt.dispose();
+      for (const s of saved) {
+        s.m.material = s.mat;
+        s.m.frustumCulled = s.culled;
+      }
+      t.grid.visible = vis.grid;
+      t.ground.visible = vis.ground;
+      t.scene.background = vis.bg;
+      t.seamLines.forEach((l, i) => (l.visible = vis.seams[i]));
+      mat.dispose();
+      hidden.dispose();
+      t.requestRender();
+    }
   };
 
   const resetCamera = () => {
@@ -1254,6 +1467,27 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
               </label>
               {check("doubleSide", "Afficher les deux faces")}
               {check("wireframe", "Fil de fer")}
+              <h3>Cartes PBR</h3>
+              <p className="muted small" data-no-i18n>
+                {pbrOn.length ? t("Actives : {0}", pbrOn.map((k) => PBR_KINDS.find((x) => x.kind === k)!.name).join(", ")) : tr("Aucune carte : rugosité et métal ci-dessus s'appliquent partout.")}
+              </p>
+              {onOpenPbr && (
+                <button onClick={onOpenPbr} title="Normal, height, roughness, metallic et AO générées depuis la texture">
+                  Éditeur de matériau PBR…
+                </button>
+              )}
+              <h3>Cuisson</h3>
+              <div className="btn-grid">
+                <button onClick={() => bake("light")} disabled={vs.model === "gamecard"} title="La lumière et les ombres de la scène, dans un calque en mode Produit">
+                  Cuire la lumière
+                </button>
+                <button onClick={() => bake("full")} disabled={vs.model === "gamecard"} title="L'image finale vue en 3D, aplatie dans la texture">
+                  Cuire le rendu
+                </button>
+              </div>
+              <button onClick={exportGltf} disabled={vs.model === "gamecard"}>
+                Exporter en glTF (.glb)…
+              </button>
             </>
           )}
           {panel === "uv" && (
@@ -1271,6 +1505,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
               </div>
               <button onClick={makeTemplate} title="Ajoute un calque qui montre où se trouve chaque face dans l'image">Créer un calque gabarit des faces</button>
               <button onClick={exportObj}>Exporter le modèle en OBJ…</button>
+              <button onClick={exportGltf}>Exporter le modèle en glTF (.glb)…</button>
               <p className="muted small">L'OBJ exporté peut être placé dans objects_meshes (nom de l'asset + « _Mesh »).</p>
             </>
           )}

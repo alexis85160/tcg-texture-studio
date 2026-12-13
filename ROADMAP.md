@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.27.0.
+Mise à jour : 13 décembre 2026, version 0.28.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -190,12 +190,13 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 | Recherche intelligente (palette Ctrl+K : actions, textures du mod et du jeu) | ✅ (0.11) |
 | Import OBJ, GLB, glTF, FBX et meshes Unity | ✅ |
 | Export OBJ | ✅ |
-| Export glTF et FBX | ⏳ |
+| Export glTF (.glb, avec texture et cartes PBR) | ✅ (0.28) |
+| Export FBX | ❌ mis de côté : pas d'exporteur FBX libre fiable ; le glTF est lu par Blender, Unity et Godot |
 | Prévisualisation avec différents éclairages (HDR, soleil, ombres, exposition) | ✅ |
 | Réglages de matériau simples (rugosité, métal, teinte) | ✅ |
-| Material Editor PBR complet (plusieurs textures par matériau) | ⏳ |
-| Générateurs de normal, roughness, metallic, AO, height maps | ⏳ |
-| Baking | ⏳ |
+| Material Editor PBR complet (plusieurs textures par matériau) | ✅ (0.28) |
+| Générateurs de normal, roughness, metallic, AO, height maps | ✅ (0.28) |
+| Baking (lumière et ombres, ou rendu complet, dans la texture) | ✅ (0.28) |
 | Éditeur nodal | ⏳ |
 | Pinceaux procéduraux | ⏳ |
 | Raccourcis entièrement personnalisables | ⏳ (raccourcis fixes aujourd'hui) |

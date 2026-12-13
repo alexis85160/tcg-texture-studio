@@ -978,8 +978,9 @@ export class EditorDocument {
   }
 
   /** Ajoute un calque au-dessus du calque actif (image redimensionnée si besoin). Annulable. */
-  pluginAddLayer(data: ImageData, name: string) {
+  pluginAddLayer(data: ImageData, name: string, hidden = false) {
     const n = this.makeNode("layer", name);
+    n.visible = !hidden;
     const c = ctx2d(n.canvas);
     if (data.width === this.width && data.height === this.height) c.putImageData(data, 0, 0);
     else {

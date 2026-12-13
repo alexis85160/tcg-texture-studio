@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.28.0",
+    title: "Matériau PBR, cuisson et export glTF",
+    items: [
+      "Effets › Matériau PBR : normal, height, roughness, metallic et AO générées depuis la texture, réglables et visibles en direct sur le modèle 3D.",
+      "Vue 3D › Matériau : cuire la lumière et les ombres (ou le rendu complet) dans un nouveau calque.",
+      "Export glTF (.glb) du modèle avec sa texture et ses cartes PBR, pour Blender, Unity et les autres logiciels.",
+    ],
+  },
+  {
     version: "0.27.0",
     title: "Plus rapide : GPU, multithread et 3D allégée",
     items: [
