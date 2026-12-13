@@ -6,6 +6,7 @@
 
 mod game_assets;
 mod formats;
+mod game_cards;
 
 use serde::Serialize;
 use std::fs;
@@ -491,6 +492,14 @@ async fn find_game_models(root: String, texture: String) -> Result<Vec<game_asse
         .map_err(|e| e.to_string())?
 }
 
+/// Données des cartes du jeu (monstres, extensions, images de cadre…).
+#[tauri::command]
+async fn game_card_data(root: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || with_index(&root, false, game_cards::card_data))
+        .await
+        .map_err(|e| e.to_string())??
+}
+
 /// Toutes les textures d'origine du jeu (pour démarrer un projet à partir d'elles).
 #[tauri::command]
 async fn list_game_textures(root: String) -> Result<Vec<game_assets::GameTexture>, String> {
@@ -688,7 +697,8 @@ pub fn run() {
             decode_image,
             convert_image,
             library_list,
-            library_add
+            library_add,
+            game_card_data
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

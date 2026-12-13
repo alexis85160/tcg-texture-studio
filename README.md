@@ -3,7 +3,19 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.9.0)
+## Ce que fait la version actuelle (0.10.0)
+
+**Cartes du jeu en 3D (0.10)**
+
+- Nouveau modèle « Carte du jeu (assemblée) » : l'app reconstruit la carte comme le jeu (prefab
+  `Card3dUIGroup` + données `SO_MonsterData`) : fond d'élément, illustration du monstre, cadre, bordure,
+  icône de rareté, nom, numéro, statistiques, évolution, effet, illustrateur, et le dos de la carte.
+- La texture ouverte prend sa place dans la carte en direct (illustration d'un monstre, `CardFront_*`,
+  `CardBG_*`, `CardBorder_*`, `CardIcon_*`, dos `CardBack*`…) et la carte se choisit toute seule.
+- Réglages : extension (Tetramon, Destiny, Ghost, Megabot, Fantasy RPG, Cat Job), monstre, bordure
+  (Base, 1ère édition, Argent, Or, EX, Full art), élément, rareté, reflet foil qui bouge avec la caméra, face ou dos.
+- Vraie forme de carte (coins arrondis, épaisseur), et peinture 3D directement sur la carte assemblée :
+  le pinceau atterrit au bon endroit de ta texture.
 
 **Bibliothèque et formats (0.9, phase 4)**
 

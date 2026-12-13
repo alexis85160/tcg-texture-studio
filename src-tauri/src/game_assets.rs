@@ -408,6 +408,17 @@ impl Index {
         out
     }
 
+    /// guid de texture → (nom, chemin du fichier image).
+    pub fn texture_files_by_guid(&self) -> HashMap<&str, (&str, &str)> {
+        self.texture_files.iter().map(|(n, p, _, g)| (g.as_str(), (n.as_str(), p.as_str()))).collect()
+    }
+
+    /// Chemin d'une texture d'après son nom (sans extension, casse ignorée).
+    pub fn texture_path(&self, name: &str) -> Option<&str> {
+        let lower = name.to_lowercase();
+        self.texture_files.iter().find(|(n, ..)| n.to_lowercase() == lower).map(|(_, p, ..)| p.as_str())
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }

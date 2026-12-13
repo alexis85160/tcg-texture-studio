@@ -28,6 +28,7 @@ Légende : ✅ fait · 🔨 en cours · ⏳ prévu · ⚠️ demande un choix ou
 - Paint 3D : tous les outils de peinture (pinceau, crayon, aérographe, gomme, clone, tampon, flou, netteté, densité, remplissage, pipette) fonctionnent directement sur le modèle. ✅
 - Faces séparées : patron déplié pour les modèles intégrés, noms des faces sur l'image 2D, calque gabarit. ✅
 - UV : maillage UV et coutures affichés sur l'image 2D (Ctrl+U), coutures visibles sur le modèle, décalage, échelle et rotation des UV avec application dans le modèle, export OBJ. Repères 2D : centre, tiers, marges. ✅
+- Cartes du jeu : carte assemblée comme dans le jeu (fond, cadre, bordure, monstre, textes, dos), foil, peinture 3D sur la carte. ✅ (0.10)
 - ⚠️ Les modèles exacts du jeu ne sont pas fournis : il faut les extraire (AssetRipper), puis les importer en OBJ, GLB ou FBX.
 
 ## Phase 4 : bibliothèque ✅

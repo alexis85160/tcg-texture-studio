@@ -1033,3 +1033,12 @@ button:has(> svg) {
 .lib-grid .thumb img {
   image-rendering: auto;
 }
+
+/* ---------- barre de la carte du jeu (vue 3D) ---------- */
+.v3d-cardbar {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+.v3d-cardbar select {
+  max-width: 150px;
+}

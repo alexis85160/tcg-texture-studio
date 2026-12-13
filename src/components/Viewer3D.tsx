@@ -23,6 +23,22 @@ import {
   type GameModelMatch,
 } from "../lib/api";
 import type { EditorDocument, Tool, ToolSettings } from "../lib/editor";
+import { buildCardModel, type CardModel } from "../lib/cardModel";
+import {
+  BORDERS,
+  composeCard,
+  DEFAULT_CARD,
+  ELEMENTS,
+  EXPANSIONS,
+  isRealMonster,
+  loadCardData,
+  monstersOf,
+  RARITIES,
+  suggestCard,
+  type CardData,
+  type CardOptions,
+  type ComposedCard,
+} from "../lib/gameCard";
 import { analyzeUv, BUILTIN_MODELS, drawUvTemplate, builtinModel, loadModel, normalize, type ModelInfo, type UvLayout } from "../lib/scene3d";
 
 export interface ViewerSettings {
@@ -126,7 +142,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     try {
       const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), paint: false };
       // Un modèle importé n'est pas conservé entre deux sessions.
-      if (saved.model === "custom" || saved.model === "game") saved.model = DEFAULTS.model;
+      if (saved.model === "custom" || saved.model === "game" || saved.model === "gamecard") saved.model = DEFAULTS.model;
       return saved;
     } catch {
       return DEFAULTS;
@@ -134,6 +150,26 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   });
   const set = (patch: Partial<ViewerSettings>) => setVs((v) => ({ ...v, ...patch }));
   useEffect(() => localStorage.setItem(KEY, JSON.stringify(vs)), [vs]);
+
+  // Carte du jeu assemblée (fond, cadre, monstre…) avec la texture ouverte à sa place.
+  const [cardData, setCardData] = useState<CardData | null>(null);
+  const [cardOpt, setCardOpt] = useState<CardOptions>(() => {
+    try {
+      return { ...DEFAULT_CARD, ...JSON.parse(localStorage.getItem("ttsu.card3d") ?? "{}") };
+    } catch {
+      return DEFAULT_CARD;
+    }
+  });
+  const [cardIsSlot, setCardIsSlot] = useState(false);
+  const [cardInfo, setCardInfo] = useState("");
+  useEffect(() => localStorage.setItem("ttsu.card3d", JSON.stringify(cardOpt)), [cardOpt]);
+  const setCard = (p: Partial<CardOptions>) => setCardOpt((o) => ({ ...o, ...p }));
+  const card = useRef<{ model: CardModel | null; composed: ComposedCard | null; busy: boolean; again: boolean }>({
+    model: null,
+    composed: null,
+    busy: false,
+    again: false,
+  });
 
   const [panel, setPanel] = useState<null | "scene" | "material" | "uv">(null);
   const [modMeshes, setModMeshes] = useState<FileEntry[]>([]);
@@ -284,6 +320,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     };
   }, []);
 
+  const recomposeRef = useRef<() => void>(() => {});
+
   // ---------- texture en direct depuis le document ----------
 
   useEffect(() => {
@@ -300,6 +338,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         }
         doc.render(c.getContext("2d")!);
         t.texture.needsUpdate = true;
+        recomposeRef.current();
         t.requestRender();
       });
     };
@@ -321,7 +360,13 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   useEffect(() => {
     const t = three.current!;
     let info: ModelInfo;
-    if (vs.model === "game") {
+    if (vs.model === "gamecard") {
+      if (!cardData) return;
+      card.current.model?.dispose();
+      const cm = buildCardModel();
+      card.current.model = cm;
+      info = { object: cm.object, flipY: true, name: "Carte du jeu" };
+    } else if (vs.model === "game") {
       if (!gameModel) return;
       info = gameModel;
     } else if (vs.model === "custom" && custom) info = custom;
@@ -350,6 +395,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     normalize(info.object);
     info.object.traverse((o) => {
       const m = o as THREE.Mesh;
+      if (m.isMesh && m.userData.keepMaterial) return;
       if (m.isMesh) {
         const slot = m.userData.slot;
         const groups = (m.geometry as THREE.BufferGeometry).groups;
@@ -372,6 +418,18 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     t.grid.position.y = t.ground.position.y = box.min.y - 0.001;
     frameCamera(t.camera, t.controls, info.object);
 
+    if (vs.model === "gamecard") {
+      setTriangles(0);
+      onUvLayout(null, true);
+      recomposeRef.current();
+      t.requestRender();
+      return;
+    }
+    if (card.current.model) {
+      card.current.model.dispose();
+      card.current.model = null;
+      card.current.composed = null;
+    }
     const layout = analyzeUv(info.object);
     setTriangles(layout.triangles);
     for (const s of layout.seams3d) {
@@ -386,7 +444,83 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     onUvLayout(layout, info.flipY);
     t.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vs.model, custom, gameModel]);
+  }, [vs.model, custom, gameModel, cardData]);
+
+  // ---------- carte du jeu assemblée ----------
+
+  useEffect(() => {
+    if (!effectiveAssetsDir) return setCardData(null);
+    let alive = true;
+    loadCardData(effectiveAssetsDir)
+      .then((d) => alive && setCardData(d))
+      .catch(() => alive && setCardData(null));
+    return () => {
+      alive = false;
+    };
+  }, [effectiveAssetsDir]);
+
+  // La texture ouverte fait-elle partie d'une carte ? On choisit la bonne carte.
+  useEffect(() => {
+    if (!cardData) return setCardIsSlot(false);
+    const s = suggestCard(cardData, doc.name);
+    setCardIsSlot(!!s);
+    if (!s) {
+      if (vs.model === "gamecard" && vs.autoGame) set({ model: DEFAULTS.model });
+      return;
+    }
+    setCardOpt((o) => ({ ...o, ...s, back: s.back ?? false }));
+    if (vs.autoGame) set({ model: "gamecard" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardData, doc.name]);
+
+  recomposeRef.current = () => {
+    const c = card.current;
+    const t = three.current;
+    if (!t || !c.model || !cardData || vs.model !== "gamecard") return;
+    if (c.busy) {
+      c.again = true;
+      return;
+    }
+    c.busy = true;
+    composeCard(cardData, cardOpt, { name: doc.name, canvas: t.texCanvas })
+      .then((r) => {
+        const m = c.model;
+        if (!m) return;
+        if (!c.composed || Math.abs(c.composed.aspect - r.aspect) > 0.001) m.setAspect(r.aspect);
+        c.composed = r;
+        // Une texture déjà envoyée au GPU ne peut pas changer de taille : on la libère d'abord.
+        const put = (tex: THREE.Texture, img: HTMLCanvasElement) => {
+          const old = tex.image as HTMLCanvasElement | undefined;
+          if (!old || old.width !== img.width || old.height !== img.height) tex.dispose();
+          tex.image = img;
+          tex.needsUpdate = true;
+        };
+        put(m.frontTex, r.front);
+        if (r.back) put(m.backTex, r.back);
+        m.foil.visible = cardOpt.foil && !!r.foil;
+        if (r.foil) put(m.foilTex, r.foil);
+        m.object.rotation.y = cardOpt.back ? Math.PI : 0;
+        const list = monstersOf(cardData, cardOpt.expansion);
+        const mon = list[cardOpt.monster];
+        setCardInfo(
+          `${mon?.Name ?? "Carte"} · ${r.docSide ? `ta texture est ${r.docSide === "back" ? "le dos" : "sur la face"}` : "ta texture n'est pas sur cette carte"}`,
+        );
+        t.requestRender();
+      })
+      .catch((e) => setCardInfo(`Carte impossible à assembler : ${e instanceof Error ? e.message : e}`))
+      .finally(() => {
+        c.busy = false;
+        if (c.again) {
+          c.again = false;
+          recomposeRef.current();
+        }
+      });
+  };
+
+  useEffect(() => {
+    recomposeRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardOpt, cardData, vs.model]);
 
   // ---------- modèles du jeu : recherche automatique selon la texture ouverte ----------
 
@@ -523,6 +657,16 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     // Seuls les triangles comptent (les lignes de couture ne doivent pas capter le clic).
     const hit = ray.intersectObject(t.model.object, true).find((h) => (h.object as THREE.Mesh).isMesh && h.uv);
     if (!hit?.uv) return null;
+    const side = hit.object.userData.cardSide as "front" | "back" | undefined;
+    if (side) {
+      // Carte assemblée : pixel de la face → pixel de la texture ouverte.
+      const r = card.current.composed;
+      if (!r?.docMatrix || r.docSide !== side) return null;
+      const face = side === "front" ? r.front : r.back!;
+      const p = r.docMatrix.inverse().transformPoint(new DOMPoint(hit.uv.x * face.width, (1 - hit.uv.y) * face.height));
+      if (p.x < 0 || p.y < 0 || p.x > doc.width || p.y > doc.height) return null;
+      return { x: p.x, y: p.y };
+    }
     // Les UV affichées passent par la transformation de texture (décalage, échelle, rotation).
     t.texture.updateMatrix();
     const uv = hit.uv.clone().applyMatrix3(t.texture.matrix);
@@ -679,6 +823,9 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
       <div className="v3d-bar">
         <select value={vs.model.startsWith("mod:") ? "custom" : vs.model} onChange={(e) => set({ model: e.target.value })} title="Modèle">
           <optgroup label="Jeu">
+            <option value="gamecard" disabled={!cardData}>
+              {cardData ? `Carte du jeu (assemblée)${cardIsSlot ? " ★" : ""}` : "Carte du jeu (export du jeu introuvable)"}
+            </option>
             <option value="game" disabled={!matches.length}>
               {matches.length ? `Modèle du jeu (${matches[0].meshName})` : "Modèle du jeu (aucun trouvé)"}
             </option>
@@ -724,6 +871,55 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         <input ref={fileRef} type="file" accept=".obj,.glb,.gltf,.fbx,.asset" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importModel(f); }} />
         <input ref={hdrRef} type="file" accept=".hdr" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importHdr(f); }} />
       </div>
+      {vs.model === "gamecard" && cardData && (
+        <div className="v3d-bar v3d-cardbar">
+          <select value={cardOpt.expansion} onChange={(e) => setCard({ expansion: +e.target.value, monster: monstersOf(cardData, +e.target.value).findIndex(isRealMonster) })} title="Extension">
+            {EXPANSIONS.map((n, i) => (
+              <option key={n} value={i} disabled={i >= (cardData.m_CardUISettingList?.length ?? 0)}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select value={cardOpt.monster} onChange={(e) => setCard({ monster: +e.target.value })} title="Monstre (illustration, nom, statistiques)">
+            {monstersOf(cardData, cardOpt.expansion).map((m, i) =>
+              isRealMonster(m) ? (
+                <option key={i} value={i}>
+                  {m.Name}
+                </option>
+              ) : null,
+            )}
+          </select>
+          <select value={cardOpt.border} onChange={(e) => setCard({ border: +e.target.value })} title="Bordure">
+            {BORDERS.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select value={cardOpt.element} onChange={(e) => setCard({ element: +e.target.value })} title="Élément (fond et cadre)">
+            <option value={-1}>Élément du monstre</option>
+            {ELEMENTS.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select value={cardOpt.rarity} onChange={(e) => setCard({ rarity: +e.target.value })} title="Rareté">
+            <option value={-1}>Rareté du monstre</option>
+            {RARITIES.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <label className="check" title="Reflet holographique qui bouge avec la caméra">
+            <input type="checkbox" checked={cardOpt.foil} onChange={(e) => setCard({ foil: e.target.checked })} /> Foil
+          </label>
+          <button className={cardOpt.back ? "active-btn" : ""} onClick={() => setCard({ back: !cardOpt.back })} title="Retourner la carte">
+            {cardOpt.back ? "Voir la face" : "Voir le dos"}
+          </button>
+        </div>
+      )}
       <div className="v3d-body">
       <div
         ref={hostRef}
@@ -735,7 +931,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
         onContextMenu={(e) => e.preventDefault()}
       />
       {vs.paint && !PAINTABLE.includes(tool) && <div className="v3d-hint">Choisis un pinceau, la gomme, le clone, le flou, le remplissage… pour peindre en 3D.</div>}
-      <div className="v3d-info">{gameStatus ? `${gameStatus} · ` : ""}{triangles.toLocaleString("fr-FR")} triangles{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
+      <div className="v3d-info">{vs.model === "gamecard" ? cardInfo : `${gameStatus ? `${gameStatus} · ` : ""}${triangles.toLocaleString("fr-FR")} triangles`}{vs.paint ? " · clic gauche peint, clic droit tourne, molette zoome" : ""}</div>
 
       {panel && (
         <div className="v3d-panel">
