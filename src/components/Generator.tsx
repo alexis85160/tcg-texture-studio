@@ -29,6 +29,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { readFile } from "../lib/api";
+import * as ai from "../lib/ai";
 import type { EditorDocument } from "../lib/editor";
 import { flattenLoaded, IMAGE_EXT, loadImage } from "../lib/formats";
 import {
@@ -376,6 +377,23 @@ export function GeneratorDialog({
     }
   });
   const [presetName, setPresetName] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const aiIllustration = async () => {
+    if (!aiPrompt.trim()) return;
+    setAiBusy(true);
+    setAiError("");
+    try {
+      const img = await ai.generate({ model: "core", prompt: aiPrompt, aspect: o.template === "banner" ? "21:9" : ["card", "poster", "booster", "pack"].includes(o.template) ? "4:5" : "1:1", style: "fantasy-art" });
+      setFileImg(img);
+      setSrc("file");
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAiBusy(false);
+    }
+  };
   const preview = useRef<HTMLCanvasElement>(null);
 
   const set = (p: Partial<Base>) => setO((prev) => ({ ...prev, ...p }));
@@ -716,6 +734,16 @@ export function GeneratorDialog({
                   )}
                   <Select label="Forme" value={o.imageShape} names={SHAPE_NAMES} onChange={(imageShape) => set({ imageShape })} />
                 </div>
+                <div className="gen-ai">
+                  <label className="gen-field">
+                    <span>Ou génère l'illustration avec l'IA (≈ {ai.MODELS[0].credits} crédits)</span>
+                    <input value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} placeholder="ex. : a fire dragon, trading card art" onKeyDown={(e) => e.key === "Enter" && aiIllustration()} />
+                  </label>
+                  <button onClick={aiIllustration} disabled={aiBusy || !aiPrompt.trim()}>
+                    <Sparkles size={14} /> {aiBusy ? "Génération…" : "Générer"}
+                  </button>
+                </div>
+                {aiError && <p className="ai-error">{aiError}</p>}
                 {src === "none" && <p className="muted small">Sans image, la fenêtre d'illustration reçoit un emblème généré aux couleurs du style.</p>}
                 <Range label="Zoom" value={o.imageZoom} min={50} max={300} step={5} unit=" %" onChange={(imageZoom) => set({ imageZoom })} />
                 <Range label="Décalage horizontal" value={o.imageX} min={-50} max={50} unit=" %" onChange={(imageX) => set({ imageX })} />

@@ -4,6 +4,7 @@
 //! TextureReplacer, lister les textures, lire et écrire les PNG, et garder
 //! une sauvegarde de chaque fichier avant de l'écraser.
 
+mod ai;
 mod game_assets;
 mod formats;
 mod game_cards;
@@ -799,6 +800,34 @@ async fn install_pack(app: tauri::AppHandle, zip: String, textures_dir: String, 
     .map_err(|e| e.to_string())?
 }
 
+// ---------- IA (phase 6) ----------
+
+/// Clé API enregistrée, masquée (ou rien).
+#[tauri::command]
+fn ai_key_status(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app_dir(&app, "")?;
+    Ok(ai::load_key(&dir).map(|k| ai::masked(&k)))
+}
+
+#[tauri::command]
+fn ai_set_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
+    ai::save_key(&app_dir(&app, "")?, &key)
+}
+
+fn ai_key(app: &tauri::AppHandle) -> Result<String, String> {
+    ai::load_key(&app_dir(app, "")?).ok_or_else(|| "Aucune clé API : ajoute ta clé Stability AI dans l'Atelier IA (onglet Clé API).".into())
+}
+
+#[tauri::command]
+async fn ai_balance(app: tauri::AppHandle) -> Result<f64, String> {
+    ai::balance(&ai_key(&app)?).await
+}
+
+#[tauri::command]
+async fn ai_call(app: tauri::AppHandle, call: ai::Call) -> Result<tauri::ipc::Response, String> {
+    ai::call(&ai_key(&app)?, call).await.map(tauri::ipc::Response::new)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -833,7 +862,11 @@ pub fn run() {
             fix_texture,
             export_pack,
             inspect_pack,
-            install_pack
+            install_pack,
+            ai_key_status,
+            ai_set_key,
+            ai_balance,
+            ai_call
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

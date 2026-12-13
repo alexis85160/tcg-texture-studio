@@ -57,6 +57,7 @@ import { EXPORT_FORMATS, flattenLoaded, IMAGE_EXT, isImageName, loadImage } from
 import { bytesToImage, EditorDocument, type Adjustments, type Rect, type Tool, type ToolSettings } from "./lib/editor";
 import { faceRect } from "./lib/faces";
 import { FacesPanel } from "./components/FacesPanel";
+import { AiDialog, type AiTool } from "./components/AiDialog";
 import {
   activeTheme,
   applyTheme,
@@ -123,7 +124,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator" | "ai";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -216,6 +217,11 @@ export default function App() {
   }, [doc]);
 
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [aiTool, setAiTool] = useState<AiTool>("generate");
+  const openAi = (t: AiTool) => {
+    setAiTool(t);
+    setDialog("ai");
+  };
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [browserTab, setBrowserTab] = useState<BrowserTab>("mod");
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -909,6 +915,7 @@ export default function App() {
         else if (k === "l" && e.shiftKey) toggleLightDark();
         else if (k === "c" && e.shiftKey) toggleCompare();
         else if (k === "n" && e.shiftKey) setDialog("generator");
+        else if (k === "a" && e.shiftKey) openAi("generate");
         else if (k === "b" && e.shiftKey) {
           if (mod) setDialog("batch");
         }
@@ -1183,6 +1190,25 @@ export default function App() {
         { label: "Masque d'écrêtage", onClick: () => doc?.toggleClip(), disabled: !doc, checked: !!doc?.active?.clip },
         { separator: true },
         { label: "Supprimer", onClick: () => doc?.deleteNode(), disabled: !doc },
+      ],
+    },
+    {
+      label: "IA",
+      items: [
+        { label: "Atelier IA…", shortcut: "Ctrl+Maj+A", onClick: () => openAi("generate") },
+        { separator: true },
+        { label: "Générer une image…", onClick: () => openAi("generate") },
+        { label: "Effacer la sélection (texte, logo, défaut)…", onClick: () => openAi("erase"), disabled: !doc?.selection },
+        { label: "Remplir la sélection par une description…", onClick: () => openAi("inpaint"), disabled: !doc?.selection },
+        { label: "Remplacer un objet…", onClick: () => openAi("replace"), disabled: !doc },
+        { label: "Recolorer un objet…", onClick: () => openAi("recolor"), disabled: !doc },
+        { separator: true },
+        { label: "Supprimer le fond…", onClick: () => openAi("removeBg"), disabled: !doc },
+        { label: "Sélectionner le sujet…", onClick: () => openAi("subject"), disabled: !doc },
+        { label: "Agrandir ou rendre plus net…", onClick: () => openAi("upscale"), disabled: !doc },
+        { label: "Étendre l'image…", onClick: () => openAi("outpaint"), disabled: !doc },
+        { separator: true },
+        { label: "Clé API et crédits…", onClick: () => openAi("key") },
       ],
     },
     {
@@ -1491,6 +1517,19 @@ export default function App() {
       )}
       {dialog === "generator" && (
         <GeneratorDialog doc={doc} uv={uvLayout} onCreate={createGenerated} onClose={() => setDialog(null)} />
+      )}
+      {dialog === "ai" && (
+        <AiDialog
+          doc={doc}
+          initial={aiTool}
+          face={faceObj && uvLayout && doc ? { name: faceObj.name, rect: faceRect(faceObj, doc.width, doc.height, uvLayout.flipY) } : null}
+          onNewProject={async (canvas, name) => {
+            if (!(await confirmDiscard())) return;
+            replaceDoc(EditorDocument.fromImage(canvas, name));
+          }}
+          notify={notify}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "batch" && mod && (
         <BatchDialog

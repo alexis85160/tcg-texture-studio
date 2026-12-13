@@ -990,6 +990,17 @@ export class EditorDocument {
     this.combineSelection(m, "replace", 0, label);
   }
 
+  /** Sélection d'après la transparence d'une image (opaque = sélectionné). */
+  selectFromAlpha(img: CanvasImageSource, label = "Sélection du sujet") {
+    const m = makeCanvas(this.width, this.height);
+    const c = ctx2d(m);
+    c.drawImage(img, 0, 0, this.width, this.height);
+    c.globalCompositeOperation = "source-in";
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, this.width, this.height);
+    this.combineSelection(m, "replace", 0, label);
+  }
+
   /** Image visible (tous calques) d'une zone. */
   regionCanvas(r: Rect) {
     const out = makeCanvas(r.w, r.h);

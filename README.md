@@ -3,7 +3,27 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.16.0)
+## Ce que fait la version actuelle (0.17.0)
+
+**Atelier IA (0.17, phase 6)**
+
+- Menu **IA** et **Atelier IA** (Ctrl+Maj+A). L'IA passe par **Stability AI** avec ta propre clé API,
+  rangée sur ton PC (jamais affichée en entier). Le solde de crédits et le coût de chaque opération
+  sont affichés avant de lancer (1 crédit = 0,01 $).
+- **Générer** une image par description : 5 modèles (Core, Ultra, SD 3.5 Large, Large Turbo,
+  Medium), 17 styles (fantasy, anime, pixel art, texture répétable…), format, 1 à 4 images au choix,
+  variante à partir de l'image actuelle. Le résultat va sur un calque, dans la face choisie, dans la
+  sélection ou dans un nouveau projet.
+- **Effacer** ce qui est sélectionné (texte, logo, défaut) en reconstituant le fond, **Remplir** la
+  sélection par une description, **Remplacer** ou **Recolorer** un objet simplement décrit par texte,
+  **Étendre** l'image sur les côtés.
+- **Supprimer le fond** (détourage) et **Sélectionner le sujet** pour le retoucher avec tous les outils.
+- **Agrandir** : rapide ×4, fidèle ou créatif (jusqu'à 4K), ou garder la taille avec une image plus nette.
+- Aperçu avant / après : rien n'est appliqué sans ton accord, et chaque résultat arrive sur un
+  nouveau calque (Ctrl+Z pour annuler).
+- Le générateur de templates peut créer son illustration par IA (onglet Illustration).
+
+Pour commencer : crée une clé sur platform.stability.ai, puis IA › Clé API et crédits.
 
 **Modifier une face précise et comprendre la texture (0.16)**
 
@@ -213,6 +233,7 @@
 | Ctrl+K | Palette de commandes (actions, textures du mod et du jeu) |
 | Ctrl+Maj+V / Ctrl+Maj+C | Vérifier le mod / comparer avec l'original du jeu |
 | Ctrl+Maj+B / Ctrl+Maj+N | Traitement par lot / générateur |
+| Ctrl+Maj+A | Atelier IA |
 | ² ou < (maintenu) | Voir l'original du jeu |
 
 

@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.16.0.
+Mise à jour : 13 décembre 2026, version 0.17.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -13,7 +13,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 3 | 3D | ✅ terminée |
 | 4 | Bibliothèque et formats | ✅ terminée |
 | 5 | Générateurs | ✅ terminée |
-| 6 | IA | ⚠️ pas commencée, choix à faire |
+| 6 | IA | ✅ terminée (en ligne, Stability AI avec ta clé) |
 | 7 | Effets en 1 clic | ⏳ pas commencée |
 | 8 | Live sync | 🔨 tout sauf le rechargement automatique en jeu |
 | 9 | Gestionnaire de mods | 🔨 commencée |
@@ -68,20 +68,20 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 - Génération directe sur le patron d'un modèle du jeu affiché en 3D, l'original gardé en calque de référence. ✅
 - 0.15 : 16 templates (dos de carte, tapis, deck box, enseigne, étiquette de prix, logo en plus), 12 styles, 16 motifs réglables, 6 fonds, 5 finitions, 10 polices, 7 effets de titre, 7 formes d'illustration, badges, cadres, décorations, rôle de chaque face, aperçu 3D, variantes, Surprends-moi, presets. ✅
 
-## Phase 6 : IA ⚠️ pas commencée
+## Phase 6 : IA ✅ (0.17)
+
+Choix fait : tout en ligne avec la clé API de l'utilisateur, via Stability AI (payant à l'usage, coût affiché avant chaque opération).
 
 | Élément | État |
 | --- | --- |
-| Génération d'images par prompt | ⏳ |
-| Création automatique de cartes, boosters, box, displays, logos, affiches | ⏳ (les générateurs de la phase 5 le font déjà sans IA) |
-| Suppression du fond | ⏳ |
-| Upscaling | ⏳ |
-| Nettoyage, suppression de texte | ⏳ |
-| Recoloration | ⏳ (sans IA : réglages de couleur et traitement par lot ✅) |
-| Inpainting, outpainting, variantes | ⏳ |
-| Sélection par IA | ⏳ |
-
-⚠️ Choix à faire : un service en ligne (payant à l'usage, avec ta clé API) ou des modèles locaux (gratuits, mais lourds, avec une bonne carte graphique). La suppression du fond et l'upscaling peuvent tourner en local sans clé.
+| Génération d'images par prompt (Core, Ultra, SD 3.5, styles, formats, 1 à 4 images) | ✅ |
+| Création automatique de cartes, boosters, box, displays, logos, affiches | ✅ générateurs de la phase 5 + illustration par IA |
+| Suppression du fond | ✅ |
+| Upscaling (rapide ×4, fidèle, créatif, netteté à taille égale) | ✅ |
+| Nettoyage, suppression de texte (effacer la sélection) | ✅ |
+| Recoloration d'un objet décrit par texte | ✅ |
+| Inpainting (remplir la sélection), outpainting (étendre), remplacement d'objet, variantes | ✅ |
+| Sélection par IA (sélectionner le sujet) | ✅ |
 
 ## Phase 7 : effets en 1 clic ⏳ pas commencée
 
