@@ -58,6 +58,8 @@ import { bytesToImage, EditorDocument, type Adjustments, type Rect, type Tool, t
 import { faceRect } from "./lib/faces";
 import { FacesPanel } from "./components/FacesPanel";
 import { AiDialog, type AiTool } from "./components/AiDialog";
+import { EffectsDialog } from "./components/EffectsDialog";
+import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import {
   activeTheme,
   applyTheme,
@@ -124,7 +126,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator" | "ai";
+type DialogName = null | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "batch" | "generator" | "ai" | "effects";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -218,6 +220,12 @@ export default function App() {
 
   const [dialog, setDialog] = useState<DialogName>(null);
   const [aiTool, setAiTool] = useState<AiTool>("generate");
+  const [fxInitial, setFxInitial] = useState<string | undefined>(undefined);
+  const openEffects = (id?: string) => {
+    if (!doc) return;
+    setFxInitial(id);
+    setDialog("effects");
+  };
   const openAi = (t: AiTool) => {
     setAiTool(t);
     setDialog("ai");
@@ -916,6 +924,7 @@ export default function App() {
         else if (k === "c" && e.shiftKey) toggleCompare();
         else if (k === "n" && e.shiftKey) setDialog("generator");
         else if (k === "a" && e.shiftKey) openAi("generate");
+        else if (k === "e" && e.shiftKey) openEffects();
         else if (k === "b" && e.shiftKey) {
           if (mod) setDialog("batch");
         }
@@ -1190,6 +1199,18 @@ export default function App() {
         { label: "Masque d'écrêtage", onClick: () => doc?.toggleClip(), disabled: !doc, checked: !!doc?.active?.clip },
         { separator: true },
         { label: "Supprimer", onClick: () => doc?.deleteNode(), disabled: !doc },
+      ],
+    },
+    {
+      label: "Effets",
+      items: [
+        { label: "Galerie d'effets…", shortcut: "Ctrl+Maj+E", onClick: () => openEffects(), disabled: !doc },
+        { separator: true },
+        ...FX_GROUPS.map((g) => ({
+          label: g,
+          disabled: !doc,
+          submenu: EFFECTS.filter((e) => e.group === g).map((e) => ({ label: `${e.name}…`, onClick: () => openEffects(e.id) })),
+        })),
       ],
     },
     {
@@ -1518,6 +1539,7 @@ export default function App() {
       {dialog === "generator" && (
         <GeneratorDialog doc={doc} uv={uvLayout} onCreate={createGenerated} onClose={() => setDialog(null)} />
       )}
+      {dialog === "effects" && doc && <EffectsDialog doc={doc} initial={fxInitial} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === "ai" && (
         <AiDialog
           doc={doc}

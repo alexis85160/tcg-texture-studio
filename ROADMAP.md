@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.17.0.
+Mise à jour : 13 décembre 2026, version 0.18.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -14,7 +14,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 4 | Bibliothèque et formats | ✅ terminée |
 | 5 | Générateurs | ✅ terminée |
 | 6 | IA | ✅ terminée (en ligne, Stability AI avec ta clé) |
-| 7 | Effets en 1 clic | ⏳ pas commencée |
+| 7 | Effets en 1 clic | ✅ terminée |
 | 8 | Live sync | 🔨 tout sauf le rechargement automatique en jeu |
 | 9 | Gestionnaire de mods | 🔨 commencée |
 | 10 | Marketplace | ⚠️ pas commencée, serveur nécessaire |
@@ -83,15 +83,17 @@ Choix fait : tout en ligne avec la clé API de l'utilisateur, via Stability AI (
 | Inpainting (remplir la sélection), outpainting (étendre), remplacement d'objet, variantes | ✅ |
 | Sélection par IA (sélectionner le sujet) | ✅ |
 
-## Phase 7 : effets en 1 clic ⏳ pas commencée
+## Phase 7 : effets en 1 clic ✅ (0.18)
+
+Tout est calculé sur le PC, sans service en ligne. Galerie avec aperçu, réglages, résultat sur un calque, limité à la sélection ou à la face choisie.
 
 | Élément | État |
 | --- | --- |
-| Foil, holographique | ⏳ (existe déjà : finitions foil et holo du générateur, reflet foil sur les cartes 3D) |
-| Chrome, métal, or, argent | ⏳ |
-| Plastique, carton | ⏳ |
-| Usé, rayures, poussière, brûlé | ⏳ |
-| Magique, anime, manga, pixel | ⏳ |
+| Foil, holographique, paillettes | ✅ |
+| Chrome, métal brossé, or, argent, bronze, or rose | ✅ |
+| Plastique, carton, papier, tissu | ✅ |
+| Usé, rayures, poussière, brûlé, taches | ✅ |
+| Magique, anime, manga, pixel, néon, rétro | ✅ |
 
 ## Phase 8 : live sync 🔨
 

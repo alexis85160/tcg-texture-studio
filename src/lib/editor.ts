@@ -1001,6 +1001,23 @@ export class EditorDocument {
     this.combineSelection(m, "replace", 0, label);
   }
 
+  /** Rectangle englobant la sélection (ou null). */
+  selectionBounds(): Rect | null {
+    const sel = this.selection;
+    if (!sel) return null;
+    const { data, width, height } = ctx2d(sel).getImageData(0, 0, sel.width, sel.height);
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        if (data[(y * width + x) * 4 + 3] > 8) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
   /** Image visible (tous calques) d'une zone. */
   regionCanvas(r: Rect) {
     const out = makeCanvas(r.w, r.h);

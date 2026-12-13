@@ -2461,3 +2461,94 @@ button:has(> svg) {
   align-items: center;
   gap: 5px;
 }
+
+/* ---------- effets en 1 clic (0.18) ---------- */
+.fx {
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr) 270px;
+  gap: 14px;
+  min-height: 440px;
+}
+.fx-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.fx-card {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px !important;
+  font-size: 11.5px;
+  border-radius: 9px !important;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  animation: fade-up 0.2s ease;
+}
+.fx-card:hover {
+  transform: translateY(-2px);
+}
+.fx-card.on {
+  border-color: var(--accent) !important;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
+}
+.fx-card canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 6px;
+  display: block;
+}
+.fx-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fx-preview canvas {
+  max-width: 100%;
+  max-height: 56vh;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.fx-preview-bar {
+  display: flex;
+  gap: 6px;
+}
+.fx-preview-bar button {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+.fx-options {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.fx-options h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.fx-options p {
+  margin: 0;
+}
+.fx-options .gen-range {
+  grid-template-columns: 110px 1fr 46px;
+}
+.fx-reset {
+  align-self: flex-start;
+}

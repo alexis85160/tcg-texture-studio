@@ -3,7 +3,21 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.17.0)
+## Ce que fait la version actuelle (0.18.0)
+
+**Effets en 1 clic (0.18, phase 7)**
+
+- Menu **Effets** et galerie (Ctrl+Maj+E) : 24 effets calculés sur ton PC, sans service ni crédits.
+  - Brillants : holographique, foil, paillettes.
+  - Métaux : or, argent, bronze, or rose, chrome, métal brossé.
+  - Matières : plastique brillant, carton, papier, tissu.
+  - Vieillissement : usé, rayures, poussière, brûlé, taches.
+  - Styles : magique, anime, manga, pixel art, néon, rétro.
+- Aperçu en direct sur ta texture, vignettes de chaque effet, réglages (intensité, angle, couleur,
+  taille…), bouton « Varier » pour un autre tirage, bouton « Avant » à maintenir pour comparer.
+- L'effet arrive sur un nouveau calque (avec son mode de fusion), donc tu peux baisser son opacité ou
+  le supprimer. Avec une sélection ou une face choisie, seul cet endroit est touché et les effets de
+  bord (usure, brûlure, vignette) suivent ses bords.
 
 **Atelier IA (0.17, phase 6)**
 
@@ -234,6 +248,7 @@ Pour commencer : crée une clé sur platform.stability.ai, puis IA › Clé API 
 | Ctrl+Maj+V / Ctrl+Maj+C | Vérifier le mod / comparer avec l'original du jeu |
 | Ctrl+Maj+B / Ctrl+Maj+N | Traitement par lot / générateur |
 | Ctrl+Maj+A | Atelier IA |
+| Ctrl+Maj+E | Galerie d'effets |
 | ² ou < (maintenu) | Voir l'original du jeu |
 
 

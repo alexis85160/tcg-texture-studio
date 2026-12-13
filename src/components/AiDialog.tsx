@@ -281,7 +281,7 @@ export function AiDialog({ doc, initial, face, onNewProject, notify, onClose }: 
         if (dest === "project" || !doc) onNewProject(canvasOf(img), (prompt.slice(0, 30) || "Image IA").trim());
         else if (dest === "face" && face) doc.importInto(img, face.rect, `IA · ${face.name}`, "cover");
         else if (dest === "selection" && doc.selection) {
-          const b = selectionBounds(doc.selection);
+          const b = doc.selectionBounds();
           if (b) doc.importInto(img, b, "IA · sélection", "cover");
         } else doc.importInto(img, { x: 0, y: 0, w: doc.width, h: doc.height }, "IA · image", "cover");
         break;
@@ -661,20 +661,4 @@ function Thumb({ img }: { img: ImageBitmap }) {
     c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   }, [img]);
   return <canvas ref={ref} />;
-}
-
-/** Rectangle englobant d'une sélection. */
-function selectionBounds(sel: HTMLCanvasElement): Rect | null {
-  const g = sel.getContext("2d", { willReadFrequently: true })!;
-  const { data, width, height } = g.getImageData(0, 0, sel.width, sel.height);
-  let x0 = width, y0 = height, x1 = -1, y1 = -1;
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++)
-      if (data[(y * width + x) * 4 + 3] > 8) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
