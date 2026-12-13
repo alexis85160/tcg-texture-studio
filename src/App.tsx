@@ -77,6 +77,8 @@ import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import { FILTERS, type FilterDef } from "./lib/kernels";
 import { FilterDialog } from "./components/FilterDialog";
 import { PbrDialog } from "./components/PbrDialog";
+import { NodeEditor } from "./components/NodeEditor";
+import { API_ROUTES, DEFAULT_API_PORT, listenApi, startApi, stopApi, type ApiRequest, type ApiResponse } from "./lib/localApi";
 import { OptimizeDialog } from "./components/OptimizeDialog";
 import { setSmartPng } from "./lib/png";
 import { comboFromEvent, flattenMenus, resolveShortcut, withShortcuts } from "./lib/shortcuts";
@@ -150,7 +152,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "pbr" | "optimize" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
+type DialogName = null | "nodes" | "pbr" | "optimize" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -1156,6 +1158,92 @@ export default function App() {
     else setDialog("saveAs");
   }, [doc, mod, writeTo]);
 
+  // ---------- phase 15 : API REST locale ----------
+
+  const apiHandler = useRef<(r: ApiRequest) => Promise<ApiResponse>>(async () => ({ status: 503, body: { ok: false } }));
+  apiHandler.current = async (r) => {
+    const route = `${r.method} ${r.path}`;
+    const d = docRef.current;
+    const notFound = (what: string): ApiResponse => ({ status: 404, body: { ok: false, error: what } });
+    if (route === "GET /api") return { body: { app: "TCG Texture Studio", version: __APP_VERSION__, routes: API_ROUTES.map(([m, p, desc]) => ({ method: m, path: p, description: desc })) } };
+    if (route === "GET /api/status")
+      return {
+        body: {
+          ok: true,
+          app: "TCG Texture Studio",
+          version: __APP_VERSION__,
+          mod: mod ? { texturesDir: mod.texturesDir, textures: textures.length } : null,
+          document: d ? { name: d.name, width: d.width, height: d.height, file: d.filePath, modified: d.dirty } : null,
+        },
+      };
+    if (route === "GET /api/textures") return { body: textures.map((x) => ({ name: x.name, path: x.path, relPath: x.relPath, size: x.size, disabled: x.disabled })) };
+    if (route === "GET /api/document.png") {
+      if (!d) return notFound("Aucun document ouvert.");
+      return { contentType: "image/png", body: await d.toPng() };
+    }
+    if (route === "POST /api/open") {
+      const name = (r.query.get("name") ?? "").toLowerCase();
+      const tex = textures.find((x) => x.name.toLowerCase() === name || x.relPath.toLowerCase() === name);
+      if (!tex) return notFound(`Texture introuvable dans le mod : ${name}`);
+      await openTexture(tex);
+      return { body: { ok: true, opened: tex.name } };
+    }
+    if (r.method === "PUT" && r.path.startsWith("/api/textures/")) {
+      if (!mod) return notFound("Mod introuvable.");
+      const name = decodeURIComponent(r.path.slice("/api/textures/".length)).replace(/\.(png|jpe?g|psd|tga|dds|webp|bmp)$/i, "");
+      if (!name || /[\\/:*?"<>|]/.test(name)) return { status: 400, body: { ok: false, error: "Nom invalide." } };
+      if (!r.body.length) return { status: 400, body: { ok: false, error: "Corps vide : envoie l'image." } };
+      const extOf = /jpe?g/.test(r.contentType) ? "jpg" : /psd|photoshop/.test(r.contentType) ? "psd" : /tga/.test(r.contentType) ? "tga" : /webp/.test(r.contentType) ? "webp" : "png";
+      const img = await loadImage(r.body, `${name}.${extOf}`);
+      const out = EditorDocument.fromLayers(img.width, img.height, name, img.layers);
+      const existing = textures.find((x) => x.name.toLowerCase() === name.toLowerCase() && !x.disabled);
+      const dest = existing?.path ?? joinPath(mod.texturesDir, `${name}.png`);
+      await writeTexture(dest, await out.toPng(), settings.backups);
+      refreshTextures(true);
+      notify(t("API : {0} écrite dans le mod.", name));
+      return { body: { ok: true, path: dest, width: img.width, height: img.height } };
+    }
+    if (route === "POST /api/save") {
+      if (!d) return notFound("Aucun document ouvert.");
+      if (!mod || !d.filePath) return { status: 409, body: { ok: false, error: "Le document n'a pas encore de fichier dans le mod." } };
+      save();
+      return { body: { ok: true, path: d.filePath } };
+    }
+    if (route === "POST /api/macro") {
+      const name = r.query.get("name") ?? "";
+      const m = macros.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!m) return notFound(`Macro introuvable : ${name}`);
+      if (!d) return notFound("Aucun document ouvert.");
+      await runMacroHere(m);
+      return { body: { ok: true, macro: m.name, steps: m.steps.length } };
+    }
+    if (route === "POST /api/reload-game") {
+      await reloadInGame();
+      return { body: { ok: true } };
+    }
+    return { status: 404, body: { ok: false, error: `Route inconnue : ${route}. GET /api liste les routes.` } };
+  };
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    const off = listenApi((r) => apiHandler.current(r));
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (!settings.apiEnabled || !settings.apiToken) {
+      stopApi().catch(() => {});
+      return;
+    }
+    startApi(settings.apiPort ?? DEFAULT_API_PORT, settings.apiToken).catch((e) => notify(t("API locale : {0}", String(e)), "error"));
+    return () => {
+      stopApi().catch(() => {});
+    };
+  }, [settings.apiEnabled, settings.apiPort, settings.apiToken, notify]);
+
   const saveProject = useCallback(
     async (asNew: boolean) => {
       if (!doc) return;
@@ -1663,6 +1751,7 @@ export default function App() {
         ...FILTERS.filter((f) => f.group === "Filtres").map((f) => ({ label: `${f.name}…`, onClick: () => openFilter(f), disabled: !doc })),
         { separator: true },
         { label: "Matériau PBR (normal, roughness, AO…)…", onClick: () => setDialog("pbr"), disabled: !doc },
+        { label: "Éditeur nodal…", onClick: () => setDialog("nodes"), disabled: !doc },
         { separator: true },
         ...FX_GROUPS.map((g) => ({
           label: g,
@@ -2076,6 +2165,7 @@ export default function App() {
         />
       )}
       {dialog === "optimize" && <OptimizeDialog textures={textures} onDone={() => refreshTextures(true)} onClose={() => setDialog(null)} />}
+      {dialog === "nodes" && doc && <NodeEditor doc={doc} notify={notify} onClose={() => setDialog(null)} />}
       {dialog === "pbr" && doc && (
         <PbrDialog
           doc={doc}

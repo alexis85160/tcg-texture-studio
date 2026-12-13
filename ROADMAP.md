@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.29.0.
+Mise à jour : 13 décembre 2026, version 0.30.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -22,7 +22,7 @@ Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un 
 | 12 | Plugins | ✅ terminée (JavaScript ; Lua, C# et Python écartés) |
 | 13 | Scripting | ✅ terminée |
 | 14 | Performances | ✅ (0.27) |
-| 15 | Fonctionnalités « Ultimate » | 🔨 commencée |
+| 15 | Fonctionnalités « Ultimate » | ✅ terminée (sauf cloud : serveur nécessaire ; VR et FBX mis de côté) |
 
 ## Phase 1 : fondation ✅
 
@@ -178,7 +178,7 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 | WebGPU pour les filtres lourds (flou, netteté, bruit, éclairage) | ✅ (0.27) |
 | LOD pour la 3D (modèle allégé pendant les mouvements, mode Économie) | ✅ (0.27) |
 
-## Phase 15 : fonctionnalités « Ultimate » 🔨
+## Phase 15 : fonctionnalités « Ultimate » ✅
 
 | Élément | État |
 | --- | --- |
@@ -197,14 +197,14 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 | Material Editor PBR complet (plusieurs textures par matériau) | ✅ (0.28) |
 | Générateurs de normal, roughness, metallic, AO, height maps | ✅ (0.28) |
 | Baking (lumière et ombres, ou rendu complet, dans la texture) | ✅ (0.28) |
-| Éditeur nodal | ⏳ |
-| Pinceaux procéduraux | ⏳ |
+| Éditeur nodal | ✅ (0.30) |
+| Pinceaux procéduraux | ✅ (0.30) |
 | Raccourcis entièrement personnalisables (menus et outils) | ✅ (0.29) |
 | Profils utilisateur | ✅ (0.29) |
 | Compression intelligente (PNG sans perte, optimisation du mod) | ✅ (0.29) |
-| API REST locale | ⏳ |
+| API REST locale | ✅ (0.30) |
 | Sauvegarde cloud | ⚠️ serveur nécessaire |
-| VR (optionnel) | ⏳ |
+| VR (optionnel) | ❌ mis de côté (WebXR peu fiable dans WebView2) |
 
 ## En plus de la feuille de route
 

@@ -995,9 +995,12 @@ async fn ai_call(app: tauri::AppHandle, call: ai::Call) -> Result<tauri::ipc::Re
     ai::call(&ai_key(&app)?, call).await.map(tauri::ipc::Response::new)
 }
 
+mod api_server;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(api_server::ApiState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -1042,7 +1045,10 @@ pub fn run() {
             reload_game,
             save_temp,
             prune_backups,
-            store_pack
+            store_pack,
+            api_server::api_start,
+            api_server::api_stop,
+            api_server::api_reply
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de TCG Texture Studio");

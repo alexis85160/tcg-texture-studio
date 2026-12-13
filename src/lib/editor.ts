@@ -85,6 +85,15 @@ export interface ToolSettings {
   feather: number;
   selectionMode: SelectionMode;
   stampScale: number;
+  /** Phase 15 : pointe procédurale du pinceau et de la gomme. */
+  brushTip?: BrushTip;
+  /** Écart entre deux touches, en % de la taille. */
+  brushSpacing?: number;
+  /** Variations aléatoires (0–100 %) : taille, position, angle, couleur. */
+  brushSizeJitter?: number;
+  brushScatter?: number;
+  brushAngleJitter?: number;
+  brushColorJitter?: number;
   /** Baguette magique : façon de comparer les couleurs. */
   wandMode?: WandMode;
   wandSample?: number;
@@ -100,6 +109,7 @@ export interface Modifiers {
 }
 
 import type { MacroStep } from "./macros";
+import { brushTip, jitterColor, type BrushTip } from "./brushes";
 import { encodePngAsync } from "./compute";
 import { smartPngEnabled } from "./png";
 
@@ -1936,6 +1946,11 @@ export class EditorDocument {
       return;
     }
 
+    if ((g.tool === "brush" || g.tool === "eraser") && s.brushTip && s.brushTip !== "round") {
+      this.proceduralSegment(x0, y0, x1, y1, color);
+      return;
+    }
+
     if (s.hardness >= 0.99) {
       c.strokeStyle = color;
       c.lineWidth = radius * 2;
@@ -1964,6 +1979,57 @@ export class EditorDocument {
       c.arc(x, y, radius, 0, Math.PI * 2);
       c.fill();
     }
+  }
+
+  /** Phase 15 : pinceau procédural, une touche tous les `brushSpacing` % de la taille. */
+  private proceduralSegment(x0: number, y0: number, x1: number, y1: number, color: string) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const size = Math.max(2, s.size);
+    const spacing = Math.max(1, (size * (s.brushSpacing ?? 25)) / 100);
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    if (d === 0) {
+      if (g.distance === 0) {
+        this.proceduralDab(x0, y0, color);
+        g.distance = 0.0001;
+      }
+      return;
+    }
+    let travelled = 0;
+    while (g.distance + (d - travelled) >= spacing) {
+      travelled += spacing - g.distance;
+      const t = travelled / d;
+      this.proceduralDab(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, color);
+      g.distance = 0;
+    }
+    g.distance += d - travelled;
+  }
+
+  private proceduralDab(x: number, y: number, color: string) {
+    const g = this.gesture!;
+    const s = g.settings;
+    const c = ctx2d(g.buffer!);
+    const sizeJ = (s.brushSizeJitter ?? 0) / 100;
+    const size = Math.max(2, s.size * (1 - sizeJ * Math.random()));
+    const scatter = ((s.brushScatter ?? 0) / 100) * s.size;
+    const px = x + (Math.random() - 0.5) * 2 * scatter;
+    const py = y + (Math.random() - 0.5) * 2 * scatter;
+    const angle = (Math.random() - 0.5) * 2 * Math.PI * ((s.brushAngleJitter ?? 0) / 100);
+    const tip = brushTip(s.brushTip!, size, s.hardness);
+    const dab = borrow(Math.ceil(size), Math.ceil(size));
+    const dg = ctx2d(dab);
+    dg.clearRect(0, 0, dab.width, dab.height);
+    dg.drawImage(tip, 0, 0, size, size);
+    dg.globalCompositeOperation = "source-in";
+    dg.fillStyle = g.erase ? color : jitterColor(color, (s.brushColorJitter ?? 0) / 100);
+    dg.fillRect(0, 0, dab.width, dab.height);
+    dg.globalCompositeOperation = "source-over";
+    c.save();
+    c.translate(px, py);
+    c.rotate(angle);
+    c.drawImage(dab, 0, 0, size, size, -size / 2, -size / 2, size, size);
+    c.restore();
+    giveBack(dab);
   }
 
   /** Aérographe : dépôt progressif, la couleur s'accumule tant qu'on reste appuyé. */

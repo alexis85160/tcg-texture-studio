@@ -227,6 +227,10 @@ export interface Settings {
   shortcuts?: Record<string, string>;
   /** Phase 15 : touches des outils personnalisées (id de l'outil → touche). */
   toolKeys?: Record<string, string>;
+  /** Phase 15 : API REST locale. */
+  apiEnabled?: boolean;
+  apiPort?: number;
+  apiToken?: string;
   /** Version du format des préférences (migrations). */
   v?: number;
 }
@@ -268,7 +272,7 @@ export function loadSettings(): Settings {
 
 /** Préférences en JSON (export), sans les données internes. */
 export function settingsToJson(s: Settings) {
-  const { seenVersion: _seen, v: _v, ...rest } = s;
+  const { seenVersion: _seen, v: _v, apiToken: _token, ...rest } = s;
   return JSON.stringify({ app: "TCG Texture Studio", settings: rest }, null, 2);
 }
 

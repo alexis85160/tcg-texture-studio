@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.30.0",
+    title: "Pinceaux procéduraux, éditeur nodal et API locale",
+    items: [
+      "Pinceau et gomme : 8 pointes procédurales (craie, grain, poils, éclaboussures, paillettes…) avec variations de taille, angle, position et couleur.",
+      "Effets › Éditeur nodal : compose une texture avec des nœuds (sources, réglages, filtres, effets, mélanges) et un aperçu en direct.",
+      "Paramètres › Avancé › API locale : pilote l'appli depuis un script (Python, curl, PowerShell).",
+    ],
+  },
+  {
     version: "0.29.0",
     title: "Raccourcis clavier personnalisables, profils et PNG plus légers",
     items: [

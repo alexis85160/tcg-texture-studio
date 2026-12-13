@@ -1,6 +1,6 @@
 [package]
 name = "ttsu"
-version = "0.29.0"
+version = "0.30.0"
 description = "TCG Texture Studio Ultimate"
 authors = ["alexandre"]
 edition = "2024"
@@ -30,6 +30,7 @@ psd = "0.3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "multipart"] }
 base64 = "0.22"
+tiny_http = "0.12"
 sevenz-rust2 = { version = "0.28", default-features = false, features = ["util", "ppmd", "bzip2"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]

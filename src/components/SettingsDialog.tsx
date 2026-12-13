@@ -27,6 +27,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { appDataDir, isDesktop, pruneBackups, readFile, writeTexture, type PruneResult } from "../lib/api";
 import { coverage, type Language, systemLanguage, t, TOTAL_STRINGS, tr } from "../lib/i18n";
 import { ShortcutEditor, type ToolKeyDef } from "./ShortcutEditor";
+import { DEFAULT_API_PORT, newToken } from "../lib/localApi";
 import type { ShortcutItem } from "../lib/shortcuts";
 import { applyProfile, currentProfile, deleteProfile, loadProfiles, profileFromJson, profileToJson, saveProfile, type Profile } from "../lib/profiles";
 import { benchmark, ENGINE_LABEL, WORKER_COUNT, type Engine } from "../lib/compute";
@@ -849,6 +850,38 @@ export function SettingsDialog({
       title: "Avancé",
       icon: <Info size={16} />,
       rows: [
+        {
+          label: "API locale (REST)",
+          hint: "api rest http curl python automatisation",
+          render: () => {
+            const port = value.apiPort ?? DEFAULT_API_PORT;
+            const token = value.apiToken ?? "";
+            return (
+              <div className="api-card">
+                <Line label="API locale (REST)" hint="Pilote l'appli depuis un script, Python, curl ou un autre logiciel : ouvrir une texture, écrire dans le mod, lancer une macro, recharger le jeu. Seulement depuis ce PC (127.0.0.1), avec un jeton.">
+                  <Toggle checked={!!value.apiEnabled} onChange={(v) => set({ apiEnabled: v, apiToken: value.apiToken || newToken() })} />
+                </Line>
+                {value.apiEnabled && (
+                  <>
+                    <div className="row gap-s api-row">
+                      <span className="muted small">Port</span>
+                      <input type="number" min={1024} max={65535} value={port} onChange={(e) => set({ apiPort: Math.min(65535, Math.max(1024, Number(e.target.value) || DEFAULT_API_PORT)) })} style={{ width: 90 }} />
+                      <span className="muted small">Jeton</span>
+                      <code className="api-token" data-no-i18n>{token}</code>
+                      <button onClick={() => navigator.clipboard?.writeText(token).then(() => say(tr("Jeton copié.")))}>Copier</button>
+                      <button onClick={() => set({ apiToken: newToken() })} title="Les scripts qui utilisent l'ancien jeton ne marcheront plus">
+                        Nouveau jeton
+                      </button>
+                    </div>
+                    <pre className="api-example" data-no-i18n>{`curl -H "Authorization: Bearer ${token}" http://127.0.0.1:${port}/api/status
+curl -X PUT -H "Authorization: Bearer ${token}" -H "Content-Type: image/png" --data-binary @CardBG_Fire.png http://127.0.0.1:${port}/api/textures/CardBG_Fire`}</pre>
+                    <p className="muted small">Toutes les routes : GET /api, ou le guide docs/API.md du projet.</p>
+                  </>
+                )}
+              </div>
+            );
+          },
+        },
         {
           label: "Exporter ou importer les paramètres",
           render: () => (

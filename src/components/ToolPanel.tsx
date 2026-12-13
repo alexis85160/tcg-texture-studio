@@ -1,5 +1,7 @@
 import { ArrowLeftRight, Blend, Brush, Circle, CircleDashed, Copy, Droplet, Eraser, Flame, Hexagon, Lasso, LassoSelect, Move, PaintBucket, PenTool, Pencil, Pipette, Redo2, Slash, SprayCan, Square, SquareDashed, Stamp, Sun, Triangle, Type, Undo2, WandSparkles, type LucideIcon } from "lucide-react";
 import type { Adjustments, EditorDocument, Tool, ToolSettings } from "../lib/editor";
+import { useEffect, useRef } from "react";
+import { BRUSH_TIPS, brushTip, TIP_PRESETS, type BrushTip } from "../lib/brushes";
 
 export interface ToolDef {
   id: Tool;
@@ -113,6 +115,23 @@ function Slider({
   );
 }
 
+/** Aperçu d'une pointe procédurale. */
+function TipPreview({ tip }: { tip: BrushTip }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const g = c.getContext("2d")!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(brushTip(tip, 28, 0.7), 2, 2, 28, 28);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = getComputedStyle(c).color || "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = "source-over";
+  }, [tip]);
+  return <canvas ref={ref} width={32} height={32} />;
+}
+
 const SIZED: Tool[] = ["brush", "pencil", "airbrush", "eraser", "line", "rect", "ellipse", "polygon", "pen", "clone", "blur", "sharpen", "dodge", "burn"];
 const HARD: Tool[] = ["brush", "eraser", "airbrush", "clone", "blur", "sharpen", "dodge", "burn"];
 const OPAQUE: Tool[] = ["brush", "pencil", "airbrush", "eraser", "fill", "gradient", "text", "line", "rect", "ellipse", "polygon", "pen", "stamp", "clone"];
@@ -136,6 +155,27 @@ export function ToolOptions({ tool, settings: s, set, doc, onLoadStamp }: Option
 
       {SIZED.includes(tool) && <Slider label="Taille" value={s.size} min={1} max={500} unit=" px" onChange={(v) => set({ size: v })} />}
       {HARD.includes(tool) && <Slider label="Dureté" value={pct(s.hardness)} min={0} max={100} unit=" %" onChange={(v) => set({ hardness: v / 100 })} />}
+      {(tool === "brush" || tool === "eraser") && (
+        <>
+          <div className="tip-grid" title="Pointe du pinceau">
+            {BRUSH_TIPS.map((b) => (
+              <button key={b.id} className={(s.brushTip ?? "round") === b.id ? "on" : ""} onClick={() => set({ brushTip: b.id, ...TIP_PRESETS[b.id] })} title={`${b.name} : ${b.desc}`} data-tip={b.id}>
+                <TipPreview tip={b.id} />
+                <span>{b.name}</span>
+              </button>
+            ))}
+          </div>
+          {s.brushTip && s.brushTip !== "round" && (
+            <>
+              <Slider label="Espacement" value={s.brushSpacing ?? 25} min={5} max={200} unit=" %" onChange={(v) => set({ brushSpacing: v })} />
+              <Slider label="Variation de taille" value={s.brushSizeJitter ?? 0} min={0} max={100} unit=" %" onChange={(v) => set({ brushSizeJitter: v })} />
+              <Slider label="Dispersion" value={s.brushScatter ?? 0} min={0} max={200} unit=" %" onChange={(v) => set({ brushScatter: v })} />
+              <Slider label="Rotation aléatoire" value={s.brushAngleJitter ?? 0} min={0} max={100} unit=" %" onChange={(v) => set({ brushAngleJitter: v })} />
+              {tool === "brush" && <Slider label="Variation de couleur" value={s.brushColorJitter ?? 0} min={0} max={100} unit=" %" onChange={(v) => set({ brushColorJitter: v })} />}
+            </>
+          )}
+        </>
+      )}
       {OPAQUE.includes(tool) && <Slider label="Opacité" value={pct(s.opacity)} min={1} max={100} unit=" %" onChange={(v) => set({ opacity: v / 100 })} />}
       {tool === "airbrush" && <Slider label="Débit" value={pct(s.flow)} min={1} max={100} unit=" %" onChange={(v) => set({ flow: v / 100 })} />}
       {(tool === "dodge" || tool === "burn" || tool === "blur" || tool === "sharpen") && (

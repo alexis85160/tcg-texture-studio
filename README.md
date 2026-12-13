@@ -3,7 +3,19 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.29.0)
+## Ce que fait la version actuelle (0.30.0)
+
+**Pinceaux procéduraux, éditeur nodal et API locale (0.30, phase 15)**
+
+- **8 pointes de pinceau procédurales** pour le pinceau et la gomme : rond, craie, grain, poils,
+  éclaboussures, paillettes, carré, feuille. Variations de taille, d'angle, de position et de
+  couleur, et espacement réglable.
+- **Éditeur nodal** (Effets › Éditeur nodal) : relie des nœuds (texture, couleur, bruit, dégradé,
+  réglages, filtres, effets, mélange, masque) et vois le résultat en direct. Le graphe s'applique
+  en nouveau calque et s'exporte en JSON.
+- **API REST locale** (Paramètres › Avancé) : un script (Python, curl, PowerShell) peut lister et
+  ouvrir les textures, envoyer un PNG, enregistrer, lancer une macro ou recharger le jeu. Écoute
+  seulement sur 127.0.0.1, protégée par un jeton. Guide : [docs/API.md](docs/API.md).
 
 **Raccourcis, profils et compression (0.29, phase 15)**
 
