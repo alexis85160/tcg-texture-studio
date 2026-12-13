@@ -1,4 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { tr } from "../lib/i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FileOutput, FolderOpen, Gamepad2, Layers, Package, Palette, PenLine, Play, Power } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -295,7 +296,7 @@ export function BatchDialog({
 
   // ----- export en lot -----
   const pickFolder = async () => {
-    const d = await openDialog({ directory: true, title: "Dossier d'export" });
+    const d = await openDialog({ directory: true, title: tr("Dossier d'export") });
     if (typeof d === "string") setEx({ ...ex, folder: d });
   };
   const runExport = async () => {

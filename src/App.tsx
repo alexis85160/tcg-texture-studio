@@ -1,9 +1,10 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { type Language, mergeLanguages, parseLanguage, setLanguage, systemLanguage, tr, translationTemplate } from "./lib/i18n";
 import { Moon, Redo2, RefreshCw, Save, Search, Settings as SettingsIcon, ShieldCheck, SplitSquareHorizontal, Sun, Undo2 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import CanvasView, { type Guides } from "./components/CanvasView";
 import type { UvLayout } from "./lib/scene3d";
 import {
@@ -150,6 +151,14 @@ export default function App() {
     saveSettings(s);
   }, []);
   const [themesVersion, setThemesVersion] = useState(0);
+  // Langue de l'interface (intégrées + fichiers perso du dossier « languages »).
+  const [userLanguages, setUserLanguages] = useState<Language[]>([]);
+  const [languagesDir, setLanguagesDir] = useState<string | null>(null);
+  const languages = useMemo(() => mergeLanguages(userLanguages), [userLanguages]);
+  const languageCode = !settings.language || settings.language === "auto" ? systemLanguage(languages) : settings.language;
+  useLayoutEffect(() => {
+    setLanguage(languages.find((l) => l.code === languageCode) ?? languages[0]);
+  }, [languages, languageCode]);
   const [themesDir, setThemesDir] = useState<string | null>(null);
   useEffect(() => applyTheme(settings), [settings, themesVersion]);
   // En mode "Auto", on suit les changements clair/sombre de Windows.
@@ -309,6 +318,40 @@ export default function App() {
     }
   }, [notify]);
 
+  /** Lit les langues perso (fichiers JSON) depuis le dossier de l'appli. */
+  const reloadLanguages = useCallback(async () => {
+    if (!isDesktop) return;
+    try {
+      const dir = await appDataDir("languages");
+      setLanguagesDir(dir);
+      const loaded: Language[] = [];
+      for (const f of await listFiles(dir, "json")) {
+        try {
+          loaded.push(parseLanguage(new TextDecoder().decode(await readFile(f.path)), f.name, f.path));
+        } catch (e) {
+          notify(`Langue ignorée (${f.name}.json) : ${e instanceof Error ? e.message : e}`, "error");
+        }
+      }
+      setUserLanguages(loaded);
+    } catch {
+      /* pas bloquant */
+    }
+  }, [notify]);
+
+  /** Écrit un modèle de traduction dans le dossier des langues et l'affiche dans l'explorateur. */
+  const exportLanguageTemplate = useCallback(async () => {
+    try {
+      const dir = languagesDir ?? (await appDataDir("languages"));
+      const base = languages.find((l) => l.code === languageCode);
+      const path = joinPath(dir, "modele-traduction.json");
+      await writeTexture(path, new TextEncoder().encode(translationTemplate(base)), false);
+      notify("Modèle écrit : modele-traduction.json. Renomme-le (ex. it.json), traduis les phrases, puis « Recharger » dans les paramètres.");
+      revealItemInDir(path).catch(() => {});
+    } catch (e) {
+      notify(`Export impossible : ${e instanceof Error ? e.message : e}`, "error");
+    }
+  }, [languagesDir, languages, languageCode, notify]);
+
   const setToolSetting = useCallback((patch: Partial<ToolSettings>) => setToolSettings((s) => ({ ...s, ...patch })), []);
 
   // ---------- mod et textures ----------
@@ -386,6 +429,7 @@ export default function App() {
     (async () => {
       setBootStatus("Chargement des thèmes…");
       await reloadThemes();
+      await reloadLanguages();
       setBootStatus("Recherche du mod TextureReplacer…");
       const ok = await connectMod(modPath || DEFAULT_MOD_PATH);
       setBootStatus("Recherche de travail non enregistré…");
@@ -465,11 +509,11 @@ export default function App() {
 
   const confirmDiscard = useCallback(async () => {
     if (!doc?.dirty) return true;
-    const ok = await ask(`« ${doc.name} » a des modifications non enregistrées. Les abandonner ?`, {
-      title: "Modifications non enregistrées",
+    const ok = await ask(tr(`« ${doc.name} » a des modifications non enregistrées. Les abandonner ?`), {
+      title: tr("Modifications non enregistrées"),
       kind: "warning",
-      okLabel: "Abandonner",
-      cancelLabel: "Garder",
+      okLabel: tr("Abandonner"),
+      cancelLabel: tr("Garder"),
     });
     if (ok) dropAutosave(doc);
     return ok;
@@ -508,8 +552,8 @@ export default function App() {
       const d = docRef.current;
       if (!d?.dirty) return;
       const quit = await ask(
-        `« ${d.name} » a des modifications non enregistrées. Quitter quand même ? (une sauvegarde automatique pourra être récupérée au prochain lancement)`,
-        { title: "Quitter TCG Texture Studio", kind: "warning", okLabel: "Quitter", cancelLabel: "Rester" },
+        tr(`« ${d.name} » a des modifications non enregistrées. Quitter quand même ? (une sauvegarde automatique pourra être récupérée au prochain lancement)`),
+        { title: tr("Quitter TCG Texture Studio"), kind: "warning", okLabel: tr("Quitter"), cancelLabel: tr("Rester") },
       );
       if (!quit) event.preventDefault();
     });
@@ -566,10 +610,10 @@ export default function App() {
 
   const openFileDialog = useCallback(async () => {
     const picked = await openDialog({
-      title: "Ouvrir un projet ou une image",
+      title: tr("Ouvrir un projet ou une image"),
       multiple: false,
       filters: [
-        { name: "Projets et images", extensions: ["ttsu", ...IMAGE_EXT] },
+        { name: tr("Projets et images"), extensions: ["ttsu", ...IMAGE_EXT] },
         { name: "Projet TTSU", extensions: ["ttsu"] },
         { name: "Images", extensions: IMAGE_EXT },
       ],
@@ -583,8 +627,8 @@ export default function App() {
       const existing = textures.find((x) => x.name.toLowerCase() === t.name.toLowerCase());
       if (existing) {
         const fresh = await ask(
-          `Le mod contient déjà « ${existing.relPath} ». Repartir de la texture d'origine du jeu ? (Annuler ouvre la version du mod)`,
-          { title: "Texture déjà dans le mod", kind: "info", okLabel: "Repartir de l'original", cancelLabel: "Ouvrir la version du mod" },
+          tr(`Le mod contient déjà « ${existing.relPath} ». Repartir de la texture d'origine du jeu ? (Annuler ouvre la version du mod)`),
+          { title: tr("Texture déjà dans le mod"), kind: "info", okLabel: tr("Repartir de l'original"), cancelLabel: tr("Ouvrir la version du mod") },
         );
         if (!fresh) {
           openTexture(existing);
@@ -915,9 +959,9 @@ export default function App() {
       let path = doc.projectPath;
       if (!path || asNew) {
         const picked = await saveDialog({
-          title: "Enregistrer le projet",
+          title: tr("Enregistrer le projet"),
           defaultPath: `${doc.name}.ttsu`,
-          filters: [{ name: "Projet TTSU", extensions: ["ttsu"] }],
+          filters: [{ name: tr("Projet TTSU"), extensions: ["ttsu"] }],
         });
         if (!picked) return;
         path = picked.toLowerCase().endsWith(".ttsu") ? picked : `${picked}.ttsu`;
@@ -937,7 +981,7 @@ export default function App() {
   const exportCopy = useCallback(async () => {
     if (!doc) return;
     const picked = await saveDialog({
-      title: "Exporter une copie",
+      title: tr("Exporter une copie"),
       defaultPath: `${doc.name}.png`,
       filters: EXPORT_FORMATS.map((f) => ({ name: f.name, extensions: f.ext === "jpg" ? ["jpg", "jpeg"] : f.ext === "tif" ? ["tif", "tiff"] : [f.ext] })),
     });
@@ -1701,6 +1745,11 @@ export default function App() {
           onChange={setSettings}
           onResetLayout={dock.reset}
           onOpenThemeEditor={() => setDialog("themes")}
+          languages={languages}
+          languageCode={languageCode}
+          onReloadLanguages={reloadLanguages}
+          onOpenLanguagesFolder={() => languagesDir && revealItemInDir(languagesDir)}
+          onExportLanguageTemplate={exportLanguageTemplate}
           onClose={() => setDialog(null)}
         />
       )}

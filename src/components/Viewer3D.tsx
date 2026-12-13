@@ -1,6 +1,7 @@
 // Vue 3D : affiche la texture en cours d'édition sur un modèle, en temps réel,
 // et permet de peindre directement sur le modèle.
 
+import { tr } from "../lib/i18n";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Brush, Camera, Crosshair, Tags } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -700,7 +701,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
   }, [vs.model, matches, matchIdx]);
 
   const chooseAssetsDir = async () => {
-    const dir = await openDialog({ directory: true, title: "Dossier d'export AssetRipper", defaultPath: effectiveAssetsDir ?? undefined });
+    const dir = await openDialog({ directory: true, title: tr("Dossier d'export AssetRipper"), defaultPath: effectiveAssetsDir ?? undefined });
     if (typeof dir !== "string") return;
     saveAssetsDir(dir);
     setAssetsDirState(dir);
@@ -941,7 +942,7 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     t.renderer.render(t.scene, t.camera);
     const blob = await new Promise<Blob | null>((r) => t.renderer.domElement.toBlob(r, "image/png"));
     if (!blob) return;
-    const path = await saveDialog({ title: "Capture de la vue 3D", defaultPath: `${doc.name}_3d.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
+    const path = await saveDialog({ title: tr("Capture de la vue 3D"), defaultPath: `${doc.name}_3d.png`, filters: [{ name: tr("PNG"), extensions: ["png"] }] });
     if (!path) return;
     await writeTexture(path, new Uint8Array(await blob.arrayBuffer()), false)
       .then(() => notify("Capture enregistrée."))
@@ -986,8 +987,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     const text = new OBJExporter().parse(t.model.object);
     const suggested = `${doc.name}_Mesh.obj`;
     const path = meshesDir
-      ? await saveDialog({ title: "Exporter le modèle (OBJ)", defaultPath: joinPath(meshesDir, suggested), filters: [{ name: "OBJ", extensions: ["obj"] }] })
-      : await saveDialog({ title: "Exporter le modèle (OBJ)", defaultPath: suggested, filters: [{ name: "OBJ", extensions: ["obj"] }] });
+      ? await saveDialog({ title: tr("Exporter le modèle (OBJ)"), defaultPath: joinPath(meshesDir, suggested), filters: [{ name: tr("OBJ"), extensions: ["obj"] }] })
+      : await saveDialog({ title: tr("Exporter le modèle (OBJ)"), defaultPath: suggested, filters: [{ name: tr("OBJ"), extensions: ["obj"] }] });
     if (!path) return;
     await writeTexture(path, new TextEncoder().encode(text), true)
       .then(() => notify("Modèle exporté en OBJ."))

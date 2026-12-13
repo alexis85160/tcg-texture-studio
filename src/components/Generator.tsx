@@ -1,4 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { tr } from "../lib/i18n";
 import {
   Archive,
   Box,
@@ -451,7 +452,7 @@ export function GeneratorDialog({
   }, [doc]);
 
   const chooseFile = async () => {
-    const p = await openDialog({ title: "Illustration", filters: [{ name: "Images", extensions: IMAGE_EXT }] });
+    const p = await openDialog({ title: tr("Illustration"), filters: [{ name: tr("Images"), extensions: IMAGE_EXT }] });
     if (typeof p !== "string") return;
     try {
       setFileImg(await flattenLoaded(await loadImage(await readFile(p), p)));

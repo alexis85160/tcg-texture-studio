@@ -3,7 +3,17 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.22.0)
+## Ce que fait la version actuelle (0.23.0)
+
+**L'appli en plusieurs langues (0.23)**
+
+- **5 langues intégrées** : français, anglais, espagnol, allemand et portugais (menus, panneaux,
+  fenêtres, messages, infobulles, raccourcis et boîtes de dialogue Windows). Paramètres › Langue,
+  ou « Auto » pour suivre la langue de Windows. Le changement est immédiat, sans redémarrer.
+- **Langues de la communauté** : « Créer une traduction » écrit un fichier JSON avec toutes les
+  phrases de l'appli. On le renomme (`it.json`…), on traduit, et la langue apparaît dans la liste
+  avec son pourcentage de traduction. Un fichier `en.json` (ou autre code existant) corrige ou
+  complète une langue intégrée. Une phrase non traduite reste en français.
 
 **Mises à jour automatiques et gestionnaire de packs (0.22, phase 9)**
 

@@ -1,4 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { coverage, type Language, systemLanguage, TOTAL_STRINGS, tr } from "../lib/i18n";
 import { FileText, Palette, Star, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { detectGame, isDesktop } from "../lib/api";
@@ -43,7 +44,7 @@ export function SetupDialog({
   }, []);
 
   const browse = async () => {
-    const picked = await open({ directory: true, title: "Choisis le dossier du jeu ou de TextureReplacer" });
+    const picked = await open({ directory: true, title: tr("Choisis le dossier du jeu ou de TextureReplacer") });
     if (typeof picked === "string") setPath(picked);
   };
 
@@ -279,16 +280,56 @@ export function SettingsDialog({
   onResetLayout,
   onOpenThemeEditor,
   onClose,
+  languages = [],
+  languageCode = "fr",
+  onReloadLanguages,
+  onOpenLanguagesFolder,
+  onExportLanguageTemplate,
 }: {
   value: Settings;
   onChange: (s: Settings) => void;
   onResetLayout: () => void;
   onOpenThemeEditor: () => void;
   onClose: () => void;
+  languages?: Language[];
+  languageCode?: string;
+  onReloadLanguages?: () => void;
+  onOpenLanguagesFolder?: () => void;
+  onExportLanguageTemplate?: () => void;
 }) {
   const set = (patch: Partial<Settings>) => onChange({ ...value, ...patch });
+  const autoName = languages.find((l) => l.code === systemLanguage(languages))?.name ?? "";
   return (
     <Modal title="Paramètres" onClose={onClose}>
+      <div className="field">
+        <span>Langue</span>
+        <div className="lang-row">
+          <select value={value.language || "auto"} onChange={(e) => set({ language: e.target.value })} data-no-i18n>
+            <option value="auto">Auto · {autoName}</option>
+            {languages.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+                {l.code !== "fr" ? ` · ${coverage(l, TOTAL_STRINGS)} %` : ""}
+                {l.user ? " ★" : ""}
+              </option>
+            ))}
+          </select>
+          {onExportLanguageTemplate && (
+            <button onClick={onExportLanguageTemplate} title="Crée un fichier JSON avec toutes les phrases de l'appli, à traduire dans ta langue">
+              Créer une traduction
+            </button>
+          )}
+          {onOpenLanguagesFolder && <button onClick={onOpenLanguagesFolder}>Dossier des langues</button>}
+          {onReloadLanguages && <button onClick={onReloadLanguages}>Recharger</button>}
+        </div>
+        <small className="muted">
+          {(() => {
+            const l = languages.find((x) => x.code === languageCode);
+            return l?.user && l.author ? `${l.author} · ` : "";
+          })()}
+          Une phrase sans traduction reste en français. Langues perso : fichiers JSON dans le dossier des langues.
+        </small>
+      </div>
       <div className="field">
         <span>Mode d'apparence</span>
         <div className="seg two">

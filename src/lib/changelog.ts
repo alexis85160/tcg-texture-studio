@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.0",
+    title: "L'appli parle ta langue",
+    items: [
+      "Interface en français, anglais, espagnol, allemand ou portugais (Paramètres › Langue, ou Auto pour suivre Windows).",
+      "Changement de langue immédiat, sans redémarrer, y compris les boîtes de dialogue Windows et les raccourcis.",
+      "Langues de la communauté : « Créer une traduction » écrit un fichier JSON à traduire, qui apparaît ensuite dans la liste.",
+    ],
+  },
+  {
     version: "0.22.0",
     title: "Mises à jour automatiques et gestionnaire de packs",
     items: [

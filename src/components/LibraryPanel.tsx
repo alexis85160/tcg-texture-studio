@@ -255,7 +255,7 @@ export default function LibraryPanel({ doc, notify, onNewDocument, onOpenPath }:
             title={`${a.name}\n${a.category}${a.blend && a.blend !== "source-over" ? ` · fusion ${a.blend}` : ""}${a.placement === "fill" ? " · couvre tout le document" : ""}`}
           >
             <BuiltinThumb asset={a} />
-            <span className="texture-name">{a.name}</span>
+            <span className="texture-name tr-ok">{a.name}</span>
           </button>
         ))}
         {builtins.length + mine.length === 0 && (

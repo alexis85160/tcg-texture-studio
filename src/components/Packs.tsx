@@ -1,4 +1,5 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { tr } from "../lib/i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Download, PackageOpen, Power, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -210,7 +211,7 @@ export function PackDialog({
     const files = textures.filter((t) => picked.has(t.relPath));
     if (!files.length) return;
     const safe = (meta.name || "pack").replace(/[\\/:*?"<>|]+/g, "_");
-    const dest = await saveDialog({ title: "Exporter le pack", defaultPath: `${safe}.zip`, filters: [{ name: "Pack de textures", extensions: ["zip"] }] });
+    const dest = await saveDialog({ title: tr("Exporter le pack"), defaultPath: `${safe}.zip`, filters: [{ name: tr("Pack de textures"), extensions: ["zip"] }] });
     if (typeof dest !== "string") return;
     setBusy(true);
     try {
@@ -249,7 +250,7 @@ export function PackDialog({
   const [chosen, setChosen] = useState<Set<string>>(new Set());
 
   const pickZip = async () => {
-    const p = await openDialog({ title: "Installer un pack", filters: [{ name: "Pack de textures", extensions: ["zip", "7z"] }] });
+    const p = await openDialog({ title: tr("Installer un pack"), filters: [{ name: tr("Pack de textures"), extensions: ["zip", "7z"] }] });
     if (typeof p === "string") loadZip(p);
   };
 

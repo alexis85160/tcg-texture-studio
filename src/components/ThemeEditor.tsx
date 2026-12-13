@@ -1,4 +1,5 @@
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { tr } from "../lib/i18n";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteAppFile, joinPath, writeTexture } from "../lib/api";
@@ -101,7 +102,7 @@ export default function ThemeEditor({ settings, setSettings, themesDir, reload, 
   };
 
   const exportJson = async () => {
-    const path = await saveDialog({ title: "Exporter le thème", defaultPath: `${draft.id}.json`, filters: [{ name: "Thème JSON", extensions: ["json"] }] });
+    const path = await saveDialog({ title: tr("Exporter le thème"), defaultPath: `${draft.id}.json`, filters: [{ name: tr("Thème JSON"), extensions: ["json"] }] });
     if (!path) return;
     await writeTexture(path, new TextEncoder().encode(themeToJson(draft)), false)
       .then(() => notify("Thème exporté."))

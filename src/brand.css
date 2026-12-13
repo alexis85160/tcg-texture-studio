@@ -2752,3 +2752,7 @@ button:has(> svg) {
 .pack-conflict {
   color: #ffb547;
 }
+
+/* ---------- langue ---------- */
+.lang-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.lang-row select { flex: 1 1 180px; min-width: 0; }

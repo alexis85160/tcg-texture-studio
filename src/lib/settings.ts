@@ -195,6 +195,8 @@ export interface Settings {
   seenVersion?: string;
   /** Chercher une nouvelle version au lancement (par défaut : oui). */
   autoUpdate?: boolean;
+  /** Langue de l'interface ("auto" ou absent : celle de Windows). */
+  language?: string;
   /** Version du format des préférences (migrations). */
   v?: number;
 }

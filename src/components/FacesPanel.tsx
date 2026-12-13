@@ -1,4 +1,5 @@
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { tr } from "../lib/i18n";
 import {
   Copy,
   Crosshair,
@@ -196,7 +197,7 @@ export function FacesPanel({ doc, uv, active, onPick, onFocus, color, notify }: 
 
   const exportFace = async () => {
     if (!face || !rect) return;
-    const path = await saveDialog({ title: "Exporter la face", defaultPath: `${doc.name}_${face.name.replace(/[^\w-]+/g, "_")}.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
+    const path = await saveDialog({ title: tr("Exporter la face"), defaultPath: `${doc.name}_${face.name.replace(/[^\w-]+/g, "_")}.png`, filters: [{ name: tr("PNG"), extensions: ["png"] }] });
     if (!path) return;
     const c = doc.regionCanvas(rect);
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
