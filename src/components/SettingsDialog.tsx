@@ -8,6 +8,8 @@ import {
   FolderOpen,
   Gamepad2,
   Gauge,
+  Keyboard,
+  Users,
   Globe,
   HardDrive,
   Info,
@@ -24,13 +26,16 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { appDataDir, isDesktop, pruneBackups, readFile, writeTexture, type PruneResult } from "../lib/api";
 import { coverage, type Language, systemLanguage, t, TOTAL_STRINGS, tr } from "../lib/i18n";
+import { ShortcutEditor, type ToolKeyDef } from "./ShortcutEditor";
+import type { ShortcutItem } from "../lib/shortcuts";
+import { applyProfile, currentProfile, deleteProfile, loadProfiles, profileFromJson, profileToJson, saveProfile, type Profile } from "../lib/profiles";
 import { benchmark, ENGINE_LABEL, WORKER_COUNT, type Engine } from "../lib/compute";
 import { gpuInfo, type GpuInfo } from "../lib/gpu";
 import { ACCENTS, DEFAULT_SETTINGS, settingsFromJson, settingsToJson, THEMES, type Settings, type Theme } from "../lib/settings";
 
 declare const __APP_VERSION__: string;
 
-type SectionId = "appearance" | "language" | "editor" | "files" | "game" | "updates" | "performance" | "about";
+type SectionId = "appearance" | "language" | "editor" | "shortcuts" | "profiles" | "files" | "game" | "updates" | "performance" | "about";
 
 interface Row {
   /** Texte cherché (français ; la traduction affichée est cherchée aussi). */
@@ -131,6 +136,8 @@ export function SettingsDialog({
   onWhatsNew,
   onOpenBackups,
   notify,
+  shortcutItems = [],
+  tools = [],
 }: {
   value: Settings;
   onChange: (s: Settings) => void;
@@ -148,6 +155,8 @@ export function SettingsDialog({
   onWhatsNew?: () => void;
   onOpenBackups?: () => void;
   notify?: (text: string, kind?: "ok" | "error" | "warn") => void;
+  shortcutItems?: ShortcutItem[];
+  tools?: ToolKeyDef[];
 }) {
   const set = (patch: Partial<Settings>) => onChange({ ...value, ...patch });
   const [gpu, setGpu] = useState<GpuInfo | null>(null);
@@ -217,6 +226,36 @@ export function SettingsDialog({
     try {
       onChange(settingsFromJson(new TextDecoder().decode(await readFile(path)), value));
       say("Paramètres importés.");
+    } catch (e) {
+      say(`Import impossible : ${e instanceof Error ? e.message : e}`, "error");
+    }
+  };
+  const [profiles, setProfiles] = useState<Profile[]>(() => loadProfiles());
+  const [profileName, setProfileName] = useState("");
+  const activeProfile = currentProfile();
+  const newProfile = () => {
+    const name = profileName.trim();
+    if (!name) return;
+    // Les réglages sont écrits tout de suite : on attend la prochaine image pour les prendre.
+    setTimeout(() => {
+      saveProfile(name);
+      setProfiles(loadProfiles());
+      setProfileName("");
+      say(tr("Profil enregistré."));
+    }, 50);
+  };
+  const exportProfile = async (p: Profile) => {
+    const path = await saveDialog({ title: tr("Exporter le profil"), defaultPath: `ttsu-profil-${p.name}.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
+    if (!path) return;
+    await writeTexture(path, new TextEncoder().encode(profileToJson(p)), false).then(() => say(tr("Profil exporté.")), (e) => say(String(e), "error"));
+  };
+  const importProfile = async () => {
+    const path = await openDialog({ title: tr("Importer un profil"), filters: [{ name: "JSON", extensions: ["json"] }] });
+    if (typeof path !== "string") return;
+    try {
+      profileFromJson(new TextDecoder().decode(await readFile(path)));
+      setProfiles(loadProfiles());
+      say(tr("Profil importé."));
     } catch (e) {
       say(`Import impossible : ${e instanceof Error ? e.message : e}`, "error");
     }
@@ -495,6 +534,14 @@ export function SettingsDialog({
       icon: <HardDrive size={16} />,
       rows: [
         {
+          label: "Compression intelligente des PNG",
+          render: () => (
+            <Line label="Compression intelligente des PNG" hint="Textures plus légères, sans aucune perte : palette, gris ou RVB quand c'est possible, compression maximale. Outils › Optimiser les PNG du mod traite les textures déjà là.">
+              <Toggle checked={value.smartPng !== false} onChange={(v) => set({ smartPng: v })} />
+            </Line>
+          ),
+        },
+        {
           label: "Sauvegarde automatique",
           render: () => (
             <Line label="Sauvegarde automatique" hint="Ton travail en cours, récupérable après un plantage.">
@@ -662,6 +709,81 @@ export function SettingsDialog({
                 )}
               </div>
             </Line>
+          ),
+        },
+      ],
+    },
+    {
+      id: "shortcuts",
+      title: "Raccourcis",
+      icon: <Keyboard size={16} />,
+      rows: [
+        {
+          label: "Raccourcis clavier",
+          hint: "Ctrl Maj Alt touche commande outil",
+          render: () => (
+            <ShortcutEditor
+              items={shortcutItems}
+              tools={tools}
+              custom={value.shortcuts ?? {}}
+              toolKeys={value.toolKeys ?? {}}
+              onChange={(shortcuts, toolKeys) => set({ shortcuts, toolKeys })}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      id: "profiles",
+      title: "Profils",
+      icon: <Users size={16} />,
+      rows: [
+        {
+          label: "Profils utilisateur",
+          hint: "profil utilisateur personne",
+          render: () => (
+            <div className="profiles">
+              <p className="muted small">
+                Un profil garde tous tes réglages : paramètres, thème, raccourcis, disposition des panneaux, vue 3D, réglages des effets et du PBR.
+                Pratique à plusieurs sur un même PC, ou pour passer d'un poste « peinture » à un poste « 3D ».
+              </p>
+              <div className="row gap-s">
+                <input placeholder="Nom du nouveau profil" value={profileName} onChange={(e) => setProfileName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && newProfile()} />
+                <button className="primary" disabled={!profileName.trim()} onClick={newProfile}>
+                  Enregistrer les réglages actuels
+                </button>
+                <button onClick={importProfile}>
+                  <Download size={14} /> Importer…
+                </button>
+              </div>
+              {profiles.length === 0 ? (
+                <p className="muted small">Aucun profil pour l'instant.</p>
+              ) : (
+                <div className="profile-list">
+                  {profiles.map((p) => (
+                    <div key={p.id} className={`profile-row ${p.name === activeProfile ? "on" : ""}`}>
+                      <Users size={14} />
+                      <b className="grow" data-no-i18n>
+                        {p.name}
+                      </b>
+                      {p.name === activeProfile && <span className="chip on">Actuel</span>}
+                      <button disabled={p.name === activeProfile} onClick={() => applyProfile(p)}>
+                        Utiliser
+                      </button>
+                      <button onClick={() => { saveProfile(p.name); setProfiles(loadProfiles()); say(tr("Profil mis à jour.")); }} title="Remplacer par les réglages actuels">
+                        Mettre à jour
+                      </button>
+                      <button className="icon-btn" title="Exporter" onClick={() => exportProfile(p)}>
+                        <Upload size={13} />
+                      </button>
+                      <button className="icon-btn" title="Supprimer" onClick={() => { deleteProfile(p.id); setProfiles(loadProfiles()); }}>
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           ),
         },
       ],

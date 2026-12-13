@@ -100,6 +100,8 @@ export interface Modifiers {
 }
 
 import type { MacroStep } from "./macros";
+import { encodePngAsync } from "./compute";
+import { smartPngEnabled } from "./png";
 
 export interface Adjustments {
   brightness: number;
@@ -1395,6 +1397,15 @@ export class EditorDocument {
   }
 
   async toPng(): Promise<Uint8Array> {
+    // Phase 15 : compression intelligente (sans perte), sinon l'encodeur du navigateur.
+    if (smartPngEnabled()) {
+      try {
+        const flat = this.flatten();
+        return (await encodePngAsync(ctx2d(flat).getImageData(0, 0, flat.width, flat.height))).bytes;
+      } catch {
+        /* on retombe sur l'encodeur du navigateur */
+      }
+    }
     const blob = await new Promise<Blob>((resolve, reject) =>
       this.flatten().toBlob((b) => (b ? resolve(b) : reject(new Error("Export PNG impossible"))), "image/png"),
     );

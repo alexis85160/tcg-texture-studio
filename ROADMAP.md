@@ -1,6 +1,6 @@
 # Feuille de route de TCG Texture Studio Ultimate
 
-Mise à jour : 13 décembre 2026, version 0.28.0.
+Mise à jour : 13 décembre 2026, version 0.29.0.
 
 Légende : ✅ fait · 🔨 commencé · ⏳ pas commencé · ⚠️ demande un choix ou un service externe
 
@@ -199,9 +199,9 @@ L'appli dessine déjà avec le GPU : WebView2 utilise DirectX sous Windows pour 
 | Baking (lumière et ombres, ou rendu complet, dans la texture) | ✅ (0.28) |
 | Éditeur nodal | ⏳ |
 | Pinceaux procéduraux | ⏳ |
-| Raccourcis entièrement personnalisables | ⏳ (raccourcis fixes aujourd'hui) |
-| Profils utilisateur | ⏳ |
-| Compression intelligente | ⏳ |
+| Raccourcis entièrement personnalisables (menus et outils) | ✅ (0.29) |
+| Profils utilisateur | ✅ (0.29) |
+| Compression intelligente (PNG sans perte, optimisation du mod) | ✅ (0.29) |
 | API REST locale | ⏳ |
 | Sauvegarde cloud | ⚠️ serveur nécessaire |
 | VR (optionnel) | ⏳ |

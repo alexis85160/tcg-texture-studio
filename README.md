@@ -3,7 +3,21 @@
 Éditeur de textures pour **TCG Card Shop Simulator**, pensé pour le mod
 [TextureReplacer](https://www.nexusmods.com/tcgcardshopsimulator/mods/69).
 
-## Ce que fait la version actuelle (0.28.0)
+## Ce que fait la version actuelle (0.29.0)
+
+**Raccourcis, profils et compression (0.29, phase 15)**
+
+- **Raccourcis entièrement personnalisables** (Paramètres › Raccourcis) : chaque commande des
+  menus (même celles sans raccourci, comme un filtre ou une macro) et chaque outil. Clique, appuie
+  sur la combinaison ; une touche déjà prise est retirée de l'autre commande. Recherche et retour
+  aux valeurs par défaut.
+- **Profils utilisateur** (Paramètres › Profils) : un profil garde paramètres, thème, raccourcis,
+  disposition des panneaux, vue 3D et réglages des effets et du PBR. Changer de profil en un clic,
+  exporter ou importer un profil (JSON).
+- **Compression intelligente des PNG**, sans aucune perte : palette quand il y a peu de couleurs,
+  niveaux de gris, pas de canal alpha inutile, meilleur filtre par ligne, compression maximale.
+  Active pour chaque texture enregistrée. **Outils › Optimiser les PNG du mod** recompresse les
+  textures déjà dans le mod, en vérifiant chaque image pixel par pixel avant de l'écrire.
 
 **Matériau PBR, cuisson et export glTF (0.28, phase 15)**
 

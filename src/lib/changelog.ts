@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.29.0",
+    title: "Raccourcis clavier personnalisables, profils et PNG plus légers",
+    items: [
+      "Paramètres › Raccourcis : change la touche de n'importe quelle commande des menus ou des outils.",
+      "Paramètres › Profils : plusieurs jeux de réglages (thème, raccourcis, panneaux…), à changer en un clic.",
+      "Compression intelligente : les PNG du mod sont plus légers, sans perte. Outils › Optimiser les PNG du mod traite ceux déjà là.",
+    ],
+  },
+  {
     version: "0.28.0",
     title: "Matériau PBR, cuisson et export glTF",
     items: [

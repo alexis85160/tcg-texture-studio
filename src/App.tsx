@@ -77,6 +77,9 @@ import { EFFECTS, GROUPS as FX_GROUPS } from "./lib/effects";
 import { FILTERS, type FilterDef } from "./lib/kernels";
 import { FilterDialog } from "./components/FilterDialog";
 import { PbrDialog } from "./components/PbrDialog";
+import { OptimizeDialog } from "./components/OptimizeDialog";
+import { setSmartPng } from "./lib/png";
+import { comboFromEvent, flattenMenus, resolveShortcut, withShortcuts } from "./lib/shortcuts";
 import { clearPbr } from "./lib/pbr";
 import { setWorkersEnabled } from "./lib/compute";
 import { setGpuEnabled } from "./lib/gpu";
@@ -147,7 +150,7 @@ interface Toast {
   kind: "ok" | "error" | "warn";
 }
 
-type DialogName = null | "pbr" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
+type DialogName = null | "pbr" | "optimize" | "new" | "saveAs" | "resize" | "settings" | "backups" | "recovery" | "themes" | "check" | "packExport" | "packImport" | "packInstalled" | "batch" | "generator" | "ai" | "effects" | "whatsnew" | "update" | "plugins" | "macros" | "autoReplace";
 
 const PANEL_IDS = ["textures", "library", "tool", "layers", "faces", "colors", "history"];
 
@@ -178,7 +181,8 @@ export default function App() {
   useEffect(() => {
     setWorkersEnabled(settings.useWorkers !== false);
     setGpuEnabled(settings.useGpu !== false);
-  }, [settings.useWorkers, settings.useGpu]);
+    setSmartPng(settings.smartPng !== false);
+  }, [settings.useWorkers, settings.useGpu, settings.smartPng]);
   // En mode "Auto", on suit les changements clair/sombre de Windows.
   useEffect(() => onSystemThemeChange(() => applyTheme(settings)), [settings]);
 
@@ -1290,6 +1294,28 @@ export default function App() {
   // ---------- raccourcis clavier ----------
 
   const modalOpen = dialog !== null || setupOpen || booting || paletteOpen;
+  // Phase 15 : raccourcis personnalisés, vérifiés avant les raccourcis par défaut.
+  const menusRef = useRef<Menu[]>([]);
+  const shortcutsRef = useRef(settings.shortcuts);
+  shortcutsRef.current = settings.shortcuts;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const custom = shortcutsRef.current;
+      if (modalOpen || !custom || !Object.keys(custom).length) return;
+      const t = e.target as HTMLElement;
+      const textTypes = ["text", "search", "number", "email", "url", "password", ""];
+      if (t.tagName === "TEXTAREA" || t.isContentEditable || (t.tagName === "INPUT" && textTypes.includes((t as HTMLInputElement).type))) return;
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      const r = resolveShortcut(combo, flattenMenus(menusRef.current), custom);
+      if (!r) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (r.action === "run" && !r.item.disabled) r.item.run?.();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [modalOpen]);
   // Ctrl+K : palette de commandes, même depuis un champ de texte.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1376,7 +1402,7 @@ export default function App() {
         e.preventDefault();
         return;
       }
-      const toolHit = TOOLS.find((x) => x.key.toLowerCase() === k);
+      const toolHit = TOOLS.find((x) => (settings.toolKeys?.[x.id] ?? x.key).toLowerCase() === k);
       if (toolHit) setTool(toolHit.id);
       else if (k === "[") setToolSetting({ size: Math.max(1, Math.round(toolSettings.size / 1.2)) });
       else if (k === "]") setToolSetting({ size: Math.min(400, Math.round(toolSettings.size * 1.2) + 1) });
@@ -1384,7 +1410,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView, mod, toggleCompare, reloadInGame]);
+  }, [doc, tool, save, saveProject, openFileDialog, modalOpen, toolSettings, setToolSetting, toggleLightDark, view, setView, mod, toggleCompare, reloadInGame, settings.toolKeys]);
 
   // ---------- panneaux du dock ----------
 
@@ -1688,6 +1714,7 @@ export default function App() {
           ? { label: `Arrêter l'enregistrement (${recording.length})`, onClick: stopRecording }
           : { label: "Enregistrer une macro", onClick: startRecording },
         { label: "Macros…", onClick: () => setDialog("macros") },
+        { label: "Optimiser les PNG du mod…", onClick: () => setDialog("optimize"), disabled: !mod },
         { label: "Remplacement automatique…", onClick: () => (mod ? setDialog("autoReplace") : setSetupOpen(true)) },
         { separator: true },
         { label: "Paramètres…", shortcut: "Ctrl+,", onClick: () => setDialog("settings") },
@@ -1699,6 +1726,8 @@ export default function App() {
       ],
     },
   ];
+  menusRef.current = menus;
+
 
   // ---------- rendu ----------
 
@@ -1721,7 +1750,7 @@ export default function App() {
           <span className="brand-name" data-tauri-drag-region>TCG Texture Studio</span>
           <span className="brand-ver" data-tauri-drag-region>v{__APP_VERSION__}</span>
         </div>
-        <MenuBar menus={menus} />
+        <MenuBar menus={withShortcuts(menus, settings.shortcuts)} />
         <div className="title-center" data-tauri-drag-region>
           {doc && (
             <span className="title-doc" data-tauri-drag-region>
@@ -1976,6 +2005,8 @@ export default function App() {
       )}
       {dialog === "settings" && (
         <SettingsDialog
+          shortcutItems={flattenMenus(menus).map(({ id, path, def }) => ({ id, path, def }))}
+          tools={TOOLS.map((x) => ({ id: x.id, label: x.label, key: x.key }))}
           value={settings}
           onChange={setSettings}
           onResetLayout={dock.reset}
@@ -2044,6 +2075,7 @@ export default function App() {
           }}
         />
       )}
+      {dialog === "optimize" && <OptimizeDialog textures={textures} onDone={() => refreshTextures(true)} onClose={() => setDialog(null)} />}
       {dialog === "pbr" && doc && (
         <PbrDialog
           doc={doc}
@@ -2175,7 +2207,7 @@ export default function App() {
 
       {paletteOpen && (
         <CommandPalette
-          menus={menus}
+          menus={withShortcuts(menus, settings.shortcuts)}
           textures={textures}
           gameRoot={assetsRootFor(mod?.gameDir)}
           onOpenTexture={openTexture}

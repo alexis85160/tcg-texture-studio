@@ -7,6 +7,7 @@
 import { runIn, type Box, type Effect, type EffectOutput, type ParamValue } from "./effects";
 import { gpuEnabled, gpuRun } from "./gpu";
 import { findFilter, type FilterParams } from "./kernels";
+import { encodePng, optimizePng, type OptimizeResult, type PngKind } from "./png";
 
 let enabled = true;
 const pool: { worker: Worker; busy: number }[] = [];
@@ -140,4 +141,31 @@ export async function benchmark(): Promise<{ engine: Engine; ms: number }[]> {
     if (r.engine === e) out.push({ engine: e, ms: r.ms });
   }
   return out;
+}
+
+/** Phase 15 : PNG compressé au mieux, sans perte (en arrière-plan si possible). */
+export async function encodePngAsync(img: ImageData): Promise<{ bytes: Uint8Array; kind: PngKind }> {
+  if (workersEnabled()) {
+    try {
+      const copy = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height);
+      const r = await post<{ bytes: Uint8Array; pngKind: PngKind }>({ kind: "png", image: copy }, [copy.data.buffer]);
+      return { bytes: r.bytes, kind: r.pngKind };
+    } catch (e) {
+      if (!broken) throw e;
+    }
+  }
+  return encodePng(img);
+}
+
+/** Phase 15 : recompresse un PNG du mod (vérifié pixel par pixel). */
+export async function optimizePngAsync(bytes: Uint8Array): Promise<OptimizeResult> {
+  if (workersEnabled()) {
+    try {
+      const copy = bytes.slice();
+      return (await post<{ result: OptimizeResult }>({ kind: "optimize", bytes: copy }, [copy.buffer])).result;
+    } catch (e) {
+      if (!broken) throw e;
+    }
+  }
+  return optimizePng(bytes);
 }

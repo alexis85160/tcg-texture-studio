@@ -221,6 +221,12 @@ export interface Settings {
   useGpu?: boolean;
   /** Phase 14 : qualité de la vue 3D. "auto" allège les gros modèles pendant les mouvements. */
   quality3d?: "auto" | "high" | "low";
+  /** Phase 15 : PNG enregistrés avec la compression intelligente, sans perte (par défaut : oui). */
+  smartPng?: boolean;
+  /** Phase 15 : raccourcis personnalisés (« Menu › Commande » → « Ctrl+Maj+X », "" = aucun). */
+  shortcuts?: Record<string, string>;
+  /** Phase 15 : touches des outils personnalisées (id de l'outil → touche). */
+  toolKeys?: Record<string, string>;
   /** Version du format des préférences (migrations). */
   v?: number;
 }
