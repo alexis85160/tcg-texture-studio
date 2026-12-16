@@ -778,8 +778,6 @@
  "pour l'instant. Va dans l'onglet « Jeu » pour partir d'une texture d'origine.": "yet. Go to the \"Game\" tab to start from an original texture.",
  "Aucun résultat.": "No results.",
  "Lecture de l'export du jeu… (la première fois peut prendre un moment)": "Reading the game export… (the first time can take a while)",
- "Indique d'abord le dossier du mod (menu Fichier) : l'export du jeu est cherché dans": "First set the mod folder (File menu): the game export is looked for in",
- ". Tu peux aussi le choisir dans la vue 3D, section « Modèles du jeu ».": ". You can also choose it in the 3D view, \"Game models\" section.",
  "Créer un projet à partir de cette texture": "Create a project from this texture",
  "Textures d'origine": "Original textures",
  "Relire l'export du jeu": "Reread the game export",
@@ -2012,5 +2010,17 @@
  "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Everything, plus shine, card tilt and celebrations.",
  "Correctif d'affichage": "Display fix",
  "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Welcome screen: buttons are no longer cut off, they wrap to a new line when space runs out.",
- "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Textures panel: the top buttons no longer overflow when the panel is narrow."
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Textures panel: the top buttons no longer overflow when the panel is narrow.",
+ "Dossier du jeu introuvable : l'export du jeu est cherché dans": "Game folder not found: the game export is looked for in",
+ ". Choisis le dossier de l'export ici (ou dans la vue 3D, section « Modèles du jeu »).": ". Choose the export folder here (or in the 3D view, \"Game models\" section).",
+ "Choisir le dossier de l'export…": "Choose the export folder…",
+ "Dossier de l'export AssetRipper du jeu": "Game AssetRipper export folder",
+ "Palette de commandes (Ctrl+K) : les lignes ne se chevauchent plus.": "Command palette (Ctrl+K): rows no longer overlap.",
+ "Pointes du pinceau : elles restent visibles après le passage au thème clair.": "Brush tips: they stay visible after switching to the light theme.",
+ "Nouvelle texture : le choix du fond ne déborde plus de la fenêtre.": "New texture: the background choice no longer overflows the window.",
+ "Écran d'accueil : les astuces sont bien alignées sur leurs puces.": "Home screen: the tips are properly aligned with their bullets.",
+ "Packs : l'onglet « Installer un pack » a lui aussi son bouton Fermer.": "Packs: the \"Install a pack\" tab now has its Close button too.",
+ "Dossier du jeu mieux trouvé quand le mod n'est pas rangé dans le jeu (gestionnaire de mods, copie ailleurs), et l'onglet Jeu propose de choisir l'export directement.": "Game folder found more reliably when the mod isn't inside the game folder (mod manager, copy elsewhere), and the Game tab lets you pick the export directly.",
+ "Vue 3D : ombres douces compatibles avec la nouvelle version de Three.js (plus d'avertissement).": "3D view: soft shadows compatible with the new Three.js version (no more warning).",
+ "Correctifs et cohérence": "Fixes and consistency"
 }

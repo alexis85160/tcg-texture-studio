@@ -136,12 +136,23 @@ fn resolve_mod(path: String) -> Result<ModInfo, String> {
     fs::create_dir_all(&textures_dir).map_err(|e| e.to_string())?;
     let meshes = mod_dir.join("objects_meshes");
 
-    // TextureReplacer -> plugins -> BepInEx -> jeu
+    // TextureReplacer -> plugins -> BepInEx -> jeu. On vérifie que c'est bien le dossier du jeu
+    // (il contient « Card Shop Simulator_Data ») : avec un gestionnaire de mods (profil r2modman…)
+    // ou un dossier copié ailleurs, on se rabat sur l'installation Steam trouvée automatiquement.
+    let is_game = |p: &std::path::Path| p.join("Card Shop Simulator_Data").is_dir();
     let game_dir = mod_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .and_then(|p| p.parent())
-        .map(|p| p.to_path_buf());
+        .ancestors()
+        .skip(1)
+        .find(|p| is_game(p))
+        .map(|p| p.to_path_buf())
+        .or_else(|| detect_game().into_iter().map(PathBuf::from).find(|p| is_game(p)))
+        .or_else(|| {
+            mod_dir
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+                .map(|p| p.to_path_buf())
+        });
 
     let has_dll = fs::read_dir(&mod_dir)
         .map(|rd| {
@@ -203,8 +214,10 @@ fn percent_decode(input: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
+        // Lecture octet par octet : un « % » suivi d'un caractère non ASCII ne fait plus planter.
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
+            if let Some(v) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;

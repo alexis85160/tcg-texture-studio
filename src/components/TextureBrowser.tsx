@@ -21,11 +21,13 @@ import {
   X,
 } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   defaultAssetsDir,
   fileUrl,
   isDesktop,
   listGameTextures,
+  saveAssetsDir,
   savedAssetsDir,
   thumbnail,
   type GameTexture,
@@ -546,7 +548,15 @@ function GameTab({
   query,
   setQuery,
 }: Props & Shared & { query: string; setQuery: (q: string) => void }) {
+  const [, setPicked] = useState(0);
   const root = savedAssetsDir() ?? (gameDir ? defaultAssetsDir(gameDir) : null);
+  const pickRoot = async () => {
+    const dir = await openDialog({ directory: true, title: "Dossier de l'export AssetRipper du jeu" });
+    if (typeof dir === "string") {
+      saveAssetsDir(dir);
+      setPicked((n) => n + 1);
+    }
+  };
   const [list, setList] = useState<GameTexture[] | null>(cache && cache.root === root ? cache.list : null);
   const [status, setStatus] = useState("");
   const [withModel, setWithModel] = useState(true);
@@ -632,10 +642,15 @@ function GameTab({
 
   if (!root) {
     return (
-      <p className="muted small empty">
-        Indique d'abord le dossier du mod (menu Fichier) : l'export du jeu est cherché dans{" "}
-        <code>Card Shop Simulator_Data\assetripper</code>. Tu peux aussi le choisir dans la vue 3D, section « Modèles du jeu ».
-      </p>
+      <div className="muted small empty">
+        <p>
+          Dossier du jeu introuvable : l'export du jeu est cherché dans <code>Card Shop Simulator_Data\assetripper</code>.
+          Choisis le dossier de l'export ici (ou dans la vue 3D, section « Modèles du jeu »).
+        </p>
+        <button onClick={pickRoot}>
+          <FolderOpen size={14} /> Choisir le dossier de l'export…
+        </button>
+      </div>
     );
   }
 
