@@ -392,6 +392,14 @@ input[type="color"] {
   color: var(--muted);
   font-size: 12px;
 }
+/* Champs côte à côte (largeur, hauteur, fond…) : ils se partagent la place au lieu de déborder. */
+.row > .field {
+  min-width: 0;
+}
+.field > input,
+.field > select {
+  min-width: 0;
+}
 
 /* ---------- calques ---------- */
 

@@ -778,8 +778,6 @@
  "pour l'instant. Va dans l'onglet « Jeu » pour partir d'une texture d'origine.": "bisher. Geh zum Reiter „Spiel“, um mit einer Original-Textur zu beginnen.",
  "Aucun résultat.": "Keine Ergebnisse.",
  "Lecture de l'export du jeu… (la première fois peut prendre un moment)": "Spiel-Export wird gelesen… (beim ersten Mal kann es dauern)",
- "Indique d'abord le dossier du mod (menu Fichier) : l'export du jeu est cherché dans": "Lege zuerst den Mod-Ordner fest (Menü Datei): Der Spiel-Export wird gesucht in",
- ". Tu peux aussi le choisir dans la vue 3D, section « Modèles du jeu ».": ". Du kannst ihn auch in der 3D-Ansicht im Abschnitt „Spielmodelle“ wählen.",
  "Créer un projet à partir de cette texture": "Projekt aus dieser Textur erstellen",
  "Textures d'origine": "Original-Texturen",
  "Relire l'export du jeu": "Spiel-Export neu lesen",
@@ -2012,5 +2010,17 @@
  "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Alles, plus Glanz, Kartenneigung und Feiern.",
  "Correctif d'affichage": "Anzeigekorrektur",
  "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Startbildschirm: Die Schaltflächen werden nicht mehr abgeschnitten, sie brechen bei Platzmangel in eine neue Zeile um.",
- "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Bereich Texturen: Die oberen Schaltflächen laufen nicht mehr über, wenn der Bereich schmal ist."
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Bereich Texturen: Die oberen Schaltflächen laufen nicht mehr über, wenn der Bereich schmal ist.",
+ "Dossier du jeu introuvable : l'export du jeu est cherché dans": "Spielordner nicht gefunden: Der Spiel-Export wird gesucht in",
+ ". Choisis le dossier de l'export ici (ou dans la vue 3D, section « Modèles du jeu »).": ". Wähle den Export-Ordner hier (oder in der 3D-Ansicht, Bereich „Spielmodelle“).",
+ "Choisir le dossier de l'export…": "Export-Ordner wählen…",
+ "Dossier de l'export AssetRipper du jeu": "AssetRipper-Exportordner des Spiels",
+ "Palette de commandes (Ctrl+K) : les lignes ne se chevauchent plus.": "Befehlspalette (Strg+K): Die Zeilen überlappen sich nicht mehr.",
+ "Pointes du pinceau : elles restent visibles après le passage au thème clair.": "Pinselspitzen: Sie bleiben nach dem Wechsel zum hellen Design sichtbar.",
+ "Nouvelle texture : le choix du fond ne déborde plus de la fenêtre.": "Neue Textur: Die Hintergrundauswahl ragt nicht mehr aus dem Fenster.",
+ "Écran d'accueil : les astuces sont bien alignées sur leurs puces.": "Startbildschirm: Die Tipps stehen sauber neben ihren Aufzählungspunkten.",
+ "Packs : l'onglet « Installer un pack » a lui aussi son bouton Fermer.": "Pakete: Der Reiter „Paket installieren“ hat jetzt auch seine Schließen-Schaltfläche.",
+ "Dossier du jeu mieux trouvé quand le mod n'est pas rangé dans le jeu (gestionnaire de mods, copie ailleurs), et l'onglet Jeu propose de choisir l'export directement.": "Der Spielordner wird besser gefunden, wenn der Mod nicht im Spielordner liegt (Mod-Manager, Kopie woanders), und im Reiter Spiel lässt sich der Export direkt wählen.",
+ "Vue 3D : ombres douces compatibles avec la nouvelle version de Three.js (plus d'avertissement).": "3D-Ansicht: Weiche Schatten passend zur neuen Three.js-Version (keine Warnung mehr).",
+ "Correctifs et cohérence": "Korrekturen und Stimmigkeit"
 }

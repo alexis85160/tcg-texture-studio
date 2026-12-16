@@ -8,6 +8,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.2",
+    title: "Correctifs et cohérence",
+    items: [
+      "Palette de commandes (Ctrl+K) : les lignes ne se chevauchent plus.",
+      "Pointes du pinceau : elles restent visibles après le passage au thème clair.",
+      "Nouvelle texture : le choix du fond ne déborde plus de la fenêtre.",
+      "Écran d'accueil : les astuces sont bien alignées sur leurs puces.",
+      "Packs : l'onglet « Installer un pack » a lui aussi son bouton Fermer.",
+      "Dossier du jeu mieux trouvé quand le mod n'est pas rangé dans le jeu (gestionnaire de mods, copie ailleurs), et l'onglet Jeu propose de choisir l'export directement.",
+      "Vue 3D : ombres douces compatibles avec la nouvelle version de Three.js (plus d'avertissement).",
+    ],
+  },
+  {
     version: "1.0.1",
     title: "Correctif d'affichage",
     items: [

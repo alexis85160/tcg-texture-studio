@@ -778,8 +778,6 @@
  "pour l'instant. Va dans l'onglet « Jeu » pour partir d'une texture d'origine.": "por ahora. Ve a la pestaña «Juego» para partir de una textura original.",
  "Aucun résultat.": "Sin resultados.",
  "Lecture de l'export du jeu… (la première fois peut prendre un moment)": "Leyendo el export del juego… (la primera vez puede tardar)",
- "Indique d'abord le dossier du mod (menu Fichier) : l'export du jeu est cherché dans": "Indica primero la carpeta del mod (menú Archivo): el export del juego se busca en",
- ". Tu peux aussi le choisir dans la vue 3D, section « Modèles du jeu ».": ". También puedes elegirlo en la vista 3D, sección «Modelos del juego».",
  "Créer un projet à partir de cette texture": "Crear un proyecto a partir de esta textura",
  "Textures d'origine": "Texturas originales",
  "Relire l'export du jeu": "Releer el export del juego",
@@ -2012,5 +2010,17 @@
  "Tout, plus les reflets, l'inclinaison des cartes et les célébrations.": "Todo, más los reflejos, la inclinación de las tarjetas y las celebraciones.",
  "Correctif d'affichage": "Corrección de visualización",
  "Écran d'accueil : les boutons ne sont plus coupés, ils passent à la ligne si la place manque.": "Pantalla de inicio: los botones ya no se cortan, pasan a la línea siguiente si falta espacio.",
- "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Panel Texturas: los botones de arriba ya no se desbordan cuando el panel es estrecho."
+ "Panneau Textures : les boutons du haut ne débordent plus quand le panneau est étroit.": "Panel Texturas: los botones de arriba ya no se desbordan cuando el panel es estrecho.",
+ "Dossier du jeu introuvable : l'export du jeu est cherché dans": "No se encontró la carpeta del juego: la exportación del juego se busca en",
+ ". Choisis le dossier de l'export ici (ou dans la vue 3D, section « Modèles du jeu »).": ". Elige la carpeta de la exportación aquí (o en la vista 3D, sección «Modelos del juego»).",
+ "Choisir le dossier de l'export…": "Elegir la carpeta de la exportación…",
+ "Dossier de l'export AssetRipper du jeu": "Carpeta de la exportación AssetRipper del juego",
+ "Palette de commandes (Ctrl+K) : les lignes ne se chevauchent plus.": "Paleta de comandos (Ctrl+K): las filas ya no se superponen.",
+ "Pointes du pinceau : elles restent visibles après le passage au thème clair.": "Puntas del pincel: siguen visibles al pasar al tema claro.",
+ "Nouvelle texture : le choix du fond ne déborde plus de la fenêtre.": "Nueva textura: la elección del fondo ya no se sale de la ventana.",
+ "Écran d'accueil : les astuces sont bien alignées sur leurs puces.": "Pantalla de inicio: los consejos quedan bien alineados con sus viñetas.",
+ "Packs : l'onglet « Installer un pack » a lui aussi son bouton Fermer.": "Packs: la pestaña «Instalar un pack» también tiene su botón Cerrar.",
+ "Dossier du jeu mieux trouvé quand le mod n'est pas rangé dans le jeu (gestionnaire de mods, copie ailleurs), et l'onglet Jeu propose de choisir l'export directement.": "La carpeta del juego se encuentra mejor cuando el mod no está dentro del juego (gestor de mods, copia en otro sitio), y la pestaña Juego permite elegir la exportación directamente.",
+ "Vue 3D : ombres douces compatibles avec la nouvelle version de Three.js (plus d'avertissement).": "Vista 3D: sombras suaves compatibles con la nueva versión de Three.js (sin aviso).",
+ "Correctifs et cohérence": "Correcciones y coherencia"
 }

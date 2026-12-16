@@ -391,6 +391,11 @@ export function PackDialog({
               </span>
             </button>
           )}
+          {!info && (
+            <div className="modal-actions">
+              <button onClick={onClose}>Fermer</button>
+            </div>
+          )}
           {info && (
             <>
               <div className="pack-head">

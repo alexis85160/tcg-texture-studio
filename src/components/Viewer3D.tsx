@@ -351,7 +351,8 @@ export default function Viewer3D({ doc, tool, toolSettings, meshesDir, gameDir, 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCFSoftShadowMap n'existe plus dans Three.js (r18x) : PCFShadowMap donne désormais les ombres douces.
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();

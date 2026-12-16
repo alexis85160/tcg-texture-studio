@@ -122,12 +122,28 @@ function TipPreview({ tip }: { tip: BrushTip }) {
     const c = ref.current;
     if (!c) return;
     const g = c.getContext("2d")!;
-    g.clearRect(0, 0, c.width, c.height);
-    g.drawImage(brushTip(tip, 28, 0.7), 2, 2, 28, 28);
-    g.globalCompositeOperation = "source-in";
-    g.fillStyle = getComputedStyle(c).color || "#fff";
-    g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = "source-over";
+    const draw = () => {
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(brushTip(tip, 28, 0.7), 2, 2, 28, 28);
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = getComputedStyle(c).color || "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.globalCompositeOperation = "source-over";
+    };
+    draw();
+    // Redessine quand le thème change : sinon les pointes restaient blanches (invisibles) en thème clair.
+    // (second passage après les transitions de couleur).
+    let timer = 0;
+    const obs = new MutationObserver(() => {
+      requestAnimationFrame(draw);
+      clearTimeout(timer);
+      timer = window.setTimeout(draw, 450);
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+    return () => {
+      obs.disconnect();
+      clearTimeout(timer);
+    };
   }, [tip]);
   return <canvas ref={ref} width={32} height={32} />;
 }
